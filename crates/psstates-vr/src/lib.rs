@@ -1,5 +1,3 @@
-//! Optional SteamVR dashboard overlay.
-//!
 //! A background thread waits for SteamVR, creates a dashboard overlay and
 //! renders the regular [`psstates_ui::MainUi`] into it (CPU rasterised and
 //! uploaded with `SetOverlayRaw`). Laser pointer input arrives as overlay
@@ -33,10 +31,8 @@ pub const OVERLAY_NAME: &str = "ParameterSaveStates";
 /// File name of the SteamVR app manifest next to the executable.
 pub const MANIFEST_FILE: &str = "app.vrmanifest";
 
-/// Lifecycle notifications for the host application.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VrNotification {
-    /// Connected to SteamVR; the dashboard overlay is available.
     Connected,
     /// Lost the connection to SteamVR (or it was never established).
     Disconnected,
@@ -86,7 +82,6 @@ impl VrControl for Shared {
     }
 }
 
-/// Handle to the overlay thread.
 #[derive(Clone)]
 pub struct VrHandle {
     shared: Arc<Shared>,
@@ -98,7 +93,6 @@ impl VrHandle {
         self.shared.state()
     }
 
-    /// Settings access for the desktop UI.
     pub fn control(&self) -> Arc<dyn VrControl> {
         self.shared.clone()
     }
@@ -128,7 +122,6 @@ impl VrHandle {
     }
 }
 
-/// Starts the overlay thread.
 pub fn spawn(
     service: Service,
     options: VrOptions,

@@ -1,10 +1,7 @@
-//! Typed avatar parameter values.
-
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-/// OSC parameter types supported by VRChat avatar parameters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ParamType {
@@ -16,7 +13,6 @@ pub enum ParamType {
 impl ParamType {
     pub const ALL: [ParamType; 3] = [ParamType::Float, ParamType::Int, ParamType::Bool];
 
-    /// OSC / OSCQuery type tag.
     pub fn osc_tag(self) -> &'static str {
         match self {
             ParamType::Float => "f",
@@ -25,7 +21,6 @@ impl ParamType {
         }
     }
 
-    /// Parses an OSC / OSCQuery type tag (`f`, `i`, `T`, `F`).
     pub fn from_osc_tag(tag: &str) -> Option<Self> {
         match tag {
             "f" => Some(ParamType::Float),
@@ -43,7 +38,6 @@ impl ParamType {
         }
     }
 
-    /// A sensible default value for this type.
     pub fn default_value(self) -> ParamValue {
         match self {
             ParamType::Float => ParamValue::Float(0.0),
@@ -59,7 +53,6 @@ impl fmt::Display for ParamType {
     }
 }
 
-/// A typed avatar parameter value.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "value", rename_all = "lowercase")]
 pub enum ParamValue {
@@ -77,7 +70,7 @@ impl ParamValue {
         }
     }
 
-    /// Parses a textual value of the given type. Always culture invariant.
+    /// Always culture invariant.
     pub fn parse(ty: ParamType, text: &str) -> std::result::Result<Self, String> {
         let text = text.trim();
         match ty {

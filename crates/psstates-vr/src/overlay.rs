@@ -12,10 +12,8 @@ use crate::raster::SoftwareRenderer;
 use crate::upload::Uploader;
 use crate::{lock, Command, Shared, VrNotification, VrOptions, APP_KEY, OVERLAY_KEY, OVERLAY_NAME};
 
-/// Render target size in pixels (16:10).
 const WIDTH: u32 = 1920;
 const HEIGHT: u32 = 1200;
-/// UI scale: 1920x1200 px = 960x600 points.
 const PIXELS_PER_POINT: f32 = 2.0;
 /// Physical width of the dashboard overlay. 1920 px over 2.6 m is the same
 /// pixel density as the previous 1600 px over 2.2 m, so text keeps its
@@ -266,11 +264,9 @@ enum Probe {
     Idle,
     /// Select-all + copy events are queued for the next frame.
     Requested,
-    /// The field's current text.
     Ready(String),
 }
 
-/// egui context + renderer + input translation for the overlay.
 struct Frontend {
     ui: MainUi,
     ctx: egui::Context,

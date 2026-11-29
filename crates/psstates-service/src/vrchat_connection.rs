@@ -1,6 +1,3 @@
-//! Finding VRChat (mDNS), connecting to its OSCQuery server, and keeping that
-//! connection healthy.
-
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -15,9 +12,7 @@ use tokio::sync::mpsc;
 use crate::notices::NoticeLevel;
 use crate::state::{lock, read, write, Connection, Inner};
 
-/// How often a live connection to VRChat is checked.
 const HEALTH_INTERVAL: Duration = Duration::from_secs(5);
-/// How often we retry connecting to VRChat instances we already know about.
 const RETRY_INTERVAL: Duration = Duration::from_secs(2);
 /// While not connected, mDNS is queried again every this many retry ticks.
 const REFRESH_EVERY_TICKS: u32 = 5;
@@ -64,8 +59,6 @@ impl Inner {
         read(&self.connection).as_ref().map(|c| c.instance.clone())
     }
 
-    /// Tries to connect to a known VRChat instance in the background.
-    ///
     /// VRChat announces itself via mDNS slightly before its OSCQuery HTTP server
     /// answers, so a single attempt is not enough; [`Inner::retry_tick`] keeps
     /// calling this until a connection is established.
@@ -151,7 +144,6 @@ impl Inner {
         }
     }
 
-    /// Drops the current connection and searches for VRChat again.
     pub(crate) fn reconnect(self: &Arc<Self>) {
         self.disconnect("Reconnecting...");
         self.refresh_discovery();
@@ -159,7 +151,6 @@ impl Inner {
         self.spawn_connect();
     }
 
-    /// Checks that a live connection still answers.
     async fn health_check(&self, failures: &mut u32) {
         let Some(client) = self.client() else {
             *failures = 0;
@@ -183,8 +174,6 @@ impl Inner {
         }
     }
 
-    /// Runs every [`RETRY_INTERVAL`]: retries known instances while not
-    /// connected and fetches the avatar if VRChat had none loaded yet.
     async fn retry_tick(self: &Arc<Self>, idle_ticks: &mut u32) {
         let Some(client) = self.client() else {
             *idle_ticks += 1;

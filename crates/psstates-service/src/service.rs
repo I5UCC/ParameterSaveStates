@@ -1,6 +1,3 @@
-//! The public facade: a cloneable handle that starts networking and exposes
-//! the app's operations as fire-and-forget calls.
-
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::atomic::AtomicBool;
@@ -18,14 +15,12 @@ use crate::notices::{Notice, NoticeCursor, NoticeLevel, NoticeLog};
 use crate::state::{lock, read, write, AvatarRef, Inner, ParamCache, Status};
 use crate::vrchat_connection::event_loop;
 
-/// Cloneable handle to the running service.
 #[derive(Clone)]
 pub struct Service {
     pub(crate) inner: Arc<Inner>,
 }
 
 impl Service {
-    /// Starts networking (OSC receiver, OSCQuery server, mDNS) on `rt`.
     /// Must not be called from within the runtime.
     pub fn start(rt: Handle, store: Store) -> Result<Self> {
         Self::start_with(rt, store, true)
@@ -79,6 +74,12 @@ impl Service {
             known: Mutex::new(HashMap::new()),
             connecting: AtomicBool::new(false),
         });
+        let weak = Arc::downgrade(&inner);
+        inner.store.on_change(move || {
+            if let Some(inner) = weak.upgrade() {
+                inner.bump_revision();
+            }
+        });
         rt.spawn(osc::run_receiver(socket, osc_tx));
         rt.spawn(event_loop(inner.clone(), osc_rx, disc_rx));
         Ok(Self { inner })
@@ -106,17 +107,16 @@ impl Service {
         write(&self.inner.on_change).push(Arc::new(f));
     }
 
-    /// A cursor positioned at the end of the notice log (ignores older notices).
+    /// Positioned at the end of the notice log, so older notices are skipped.
     pub fn notice_cursor(&self) -> NoticeCursor {
         NoticeCursor(lock(&self.inner.notices).next_seq)
     }
 
-    /// Notices published after `cursor`; advances the cursor.
+    /// Advances the cursor.
     pub fn notices_since(&self, cursor: &mut NoticeCursor) -> Vec<Notice> {
         lock(&self.inner.notices).since(cursor)
     }
 
-    /// Adds a notice (also used by UIs for their own synchronous operations).
     pub fn notice(&self, level: NoticeLevel, text: impl Into<String>) {
         self.inner.push_notice(level, text.into());
     }
@@ -138,42 +138,32 @@ impl Service {
         self.inner.notify();
     }
 
-    /// Call after modifying the store directly so that all views reload.
-    pub fn notify_data_changed(&self) {
-        self.inner.bump_revision();
-    }
-
-    /// Saves the current avatar state as a new profile.
     pub fn save_profile(&self, name: Option<String>) {
         let inner = self.inner.clone();
         self.spawn(async move { inner.save_profile(name, None).await });
     }
 
-    /// Replaces an existing profile with the current avatar state.
     pub fn override_profile(&self, name: String) {
         let inner = self.inner.clone();
         self.spawn(async move { inner.save_profile(None, Some(name)).await });
     }
 
-    /// Sends a profile (plus fixed parameters) to VRChat.
+    /// Also sends the fixed parameters.
     pub fn apply_profile(&self, name: String) {
         let inner = self.inner.clone();
         self.spawn(async move { inner.apply_profile(&name) });
     }
 
-    /// Copies all profiles of the previous avatar to the current one.
     pub fn copy_from_previous(&self) {
         let inner = self.inner.clone();
         self.spawn(async move { inner.copy_from_previous() });
     }
 
-    /// Copies all profiles of `source_avatar` to the current avatar.
     pub fn copy_from_avatar(&self, source_avatar: String) {
         let inner = self.inner.clone();
         self.spawn(async move { inner.copy_from_avatar(&source_avatar) });
     }
 
-    /// Drops the current connection and searches for VRChat again.
     pub fn reconnect(&self) {
         let inner = self.inner.clone();
         self.inner.rt.spawn(async move { inner.reconnect() });
@@ -186,7 +176,7 @@ impl Service {
         }
     }
 
-    /// Runs a module's operation on the runtime and reports its outcome as a notice.
+    /// Reports the outcome as a notice.
     fn spawn<F>(&self, fut: F)
     where
         F: Future<Output = Result<String>> + Send + 'static,

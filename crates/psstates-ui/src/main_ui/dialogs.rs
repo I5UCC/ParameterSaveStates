@@ -1,5 +1,3 @@
-//! Confirmation dialogs and the legacy import prompt.
-
 use egui::{RichText, Ui};
 
 use super::*;

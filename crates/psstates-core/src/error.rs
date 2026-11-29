@@ -1,9 +1,8 @@
 use std::path::PathBuf;
 
-/// Errors produced by the core crate. Display strings are user facing.
+/// Display strings are user facing.
 #[derive(Debug, thiserror::Error)]
 pub enum CoreError {
-    /// Validation / user input error.
     #[error("{0}")]
     Invalid(String),
 

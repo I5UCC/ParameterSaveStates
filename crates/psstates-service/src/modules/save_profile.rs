@@ -1,5 +1,3 @@
-//! Save the current avatar state as a new profile, or override an existing one.
-
 use std::collections::BTreeMap;
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -42,7 +40,6 @@ impl Inner {
                 format!("Saved profile '{final_name}' ({count} parameters)")
             }
         };
-        self.bump_revision();
         Ok(msg)
     }
 }

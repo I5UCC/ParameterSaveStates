@@ -1,5 +1,3 @@
-//! Profiles: named snapshots of an avatar's parameter values.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -8,10 +6,10 @@ use super::parameter::ParamValue;
 use crate::error::{CoreError, Result};
 use crate::util::unix_now;
 
-/// Maximum length (in characters) of a profile name.
+/// In characters, not bytes.
 pub const MAX_PROFILE_NAME_LEN: usize = 128;
 
-/// A saved set of avatar parameter values, keyed by full OSC address.
+/// Parameter values keyed by full OSC address.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Profile {
     pub name: String,
@@ -41,7 +39,6 @@ pub enum MoveDirection {
     Down,
 }
 
-/// Validates and normalises a profile name.
 pub fn validate_profile_name(name: &str) -> Result<String> {
     let name = name.trim();
     if name.is_empty() {

@@ -1,5 +1,3 @@
-//! Single instance handling.
-//!
 //! The first instance listens on a fixed loopback port. Later instances
 //! connect, ask it to show its window and exit.
 
@@ -17,7 +15,6 @@ const SHOW: &str = "psstates:show";
 const ACK: &str = "psstates:ok";
 
 pub enum Instance {
-    /// We are the first instance.
     Primary(TcpListener),
     /// Another instance is running and was asked to show its window.
     Signalled,

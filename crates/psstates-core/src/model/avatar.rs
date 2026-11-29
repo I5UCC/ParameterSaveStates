@@ -1,5 +1,3 @@
-//! Everything stored for one avatar, and the operations on its profiles.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -11,7 +9,6 @@ use super::FORMAT_VERSION;
 use crate::error::{CoreError, Result};
 use crate::util::unix_now;
 
-/// Everything stored for one avatar (`avatars/<id>.json`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AvatarData {
@@ -19,7 +16,6 @@ pub struct AvatarData {
     pub id: String,
     /// Last known display name of the avatar.
     pub name: Option<String>,
-    /// Ordered list of profiles.
     pub profiles: Vec<Profile>,
     pub excluded_parameters: Vec<String>,
     pub auto_sync_parameters: Vec<String>,
@@ -32,7 +28,6 @@ impl Default for AvatarData {
     }
 }
 
-/// Lightweight avatar listing entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AvatarSummary {
     pub id: String,
@@ -127,7 +122,6 @@ impl AvatarData {
             .expect("infinite iterator")
     }
 
-    /// Default name for a new profile (`Profile N`).
     pub fn next_default_name(&self) -> String {
         (self.profiles.len() + 1..)
             .map(|n| format!("Profile {n}"))
@@ -153,7 +147,6 @@ impl AvatarData {
         Ok(name)
     }
 
-    /// Replaces the parameters of an existing profile.
     pub fn override_profile(
         &mut self,
         name: &str,

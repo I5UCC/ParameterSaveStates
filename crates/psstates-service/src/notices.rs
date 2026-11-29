@@ -1,6 +1,3 @@
-//! User-facing outcome messages. Modules report success or failure here and
-//! every UI reads them with its own [`NoticeCursor`].
-
 use std::collections::VecDeque;
 
 use crate::state::{lock, Inner};

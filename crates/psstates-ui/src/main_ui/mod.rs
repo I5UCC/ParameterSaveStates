@@ -98,7 +98,6 @@ struct ScopedFixed {
     avatar: FixedEditor,
 }
 
-/// The complete desktop UI.
 pub struct MainUi {
     service: Service,
     data: DataCache,
@@ -175,21 +174,18 @@ impl MainUi {
         &self.service
     }
 
-    /// Opens the settings tab (previews and tests).
     #[doc(hidden)]
     pub fn on_settings_tab(mut self) -> Self {
         self.tab = Tab::Settings;
         self
     }
 
-    /// Never offers to import legacy data (previews and tests).
     #[doc(hidden)]
     pub fn without_legacy_prompt(mut self) -> Self {
         self.legacy_checked = true;
         self
     }
 
-    /// Forces the profile list's edit mode (previews and tests).
     #[doc(hidden)]
     pub fn with_edit_mode(mut self, on: bool) -> Self {
         self.edit_mode = on;
@@ -206,7 +202,6 @@ impl MainUi {
         self.service.store()
     }
 
-    /// Renders the UI into `ctx`.
     pub fn show(&mut self, ctx: &egui::Context) {
         self.status = self.service.status();
         let store = self.service.store().clone();

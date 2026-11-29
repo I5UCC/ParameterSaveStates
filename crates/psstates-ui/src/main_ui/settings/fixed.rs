@@ -1,5 +1,3 @@
-//! Fixed parameters (global and per avatar).
-
 use egui::Ui;
 
 use crate::main_ui::*;

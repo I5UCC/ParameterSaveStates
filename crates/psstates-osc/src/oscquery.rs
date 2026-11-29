@@ -1,5 +1,3 @@
-//! OSCQuery JSON model and HTTP client.
-
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -13,7 +11,6 @@ pub const ACCESS_READ: i64 = 1;
 pub const ACCESS_WRITE: i64 = 2;
 pub const ACCESS_READ_WRITE: i64 = 3;
 
-/// One node of an OSCQuery namespace tree.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct OscQueryNode {
     #[serde(rename = "FULL_PATH", default)]
@@ -44,7 +41,6 @@ impl OscQueryNode {
         }
     }
 
-    /// Finds a node by absolute path, e.g. `/avatar/change`.
     pub fn find(&self, path: &str) -> Option<&OscQueryNode> {
         let mut node = self;
         for segment in path.split('/').filter(|s| !s.is_empty()) {
@@ -53,7 +49,7 @@ impl OscQueryNode {
         Some(node)
     }
 
-    /// Inserts a leaf at an absolute path, creating containers as needed.
+    /// Creates containers as needed.
     pub fn insert(&mut self, path: &str, leaf: OscQueryNode) {
         let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
         let mut node = self;
@@ -73,12 +69,10 @@ impl OscQueryNode {
         }
     }
 
-    /// First value as a string, if any.
     pub fn first_string(&self) -> Option<&str> {
         self.value.as_ref()?.first()?.as_str()
     }
 
-    /// The typed value of a leaf node.
     pub fn param_value(&self) -> Option<ParamValue> {
         let ty = ParamType::from_osc_tag(self.osc_type.as_deref()?)?;
         let v = self.value.as_ref()?.first()?;
@@ -96,7 +90,7 @@ impl OscQueryNode {
         }
     }
 
-    /// Collects all typed leaves below (and including) this node.
+    /// Includes this node itself.
     pub fn collect_parameters(&self, out: &mut BTreeMap<String, ParamValue>) {
         if let Some(v) = self.param_value() {
             if !self.full_path.is_empty() {
@@ -111,7 +105,6 @@ impl OscQueryNode {
     }
 }
 
-/// OSCQuery `HOST_INFO` response.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HostInfo {
     #[serde(rename = "NAME", default)]
@@ -126,7 +119,6 @@ pub struct HostInfo {
     pub osc_transport: String,
 }
 
-/// HTTP client for a remote OSCQuery service (VRChat).
 #[derive(Debug, Clone)]
 pub struct OscQueryClient {
     http: reqwest::Client,
@@ -162,7 +154,7 @@ impl OscQueryClient {
         resp.json().await.context("Invalid HOST_INFO response")
     }
 
-    /// Fetches a node (and its subtree). Returns `None` on HTTP 404.
+    /// Returns `None` on HTTP 404.
     pub async fn node(&self, path: &str) -> Result<Option<OscQueryNode>> {
         let resp = self
             .http
@@ -179,7 +171,6 @@ impl OscQueryClient {
         })?))
     }
 
-    /// Current avatar id (`/avatar/change` value).
     pub async fn current_avatar_id(&self) -> Result<Option<String>> {
         Ok(self
             .node("/avatar/change")
@@ -188,9 +179,8 @@ impl OscQueryClient {
             .filter(|s| !s.is_empty()))
     }
 
-    /// Display name (`/avatar/name`) of the avatar with `avatar_id`, if that
-    /// avatar is still loaded. Reads `/avatar` in one request so the name and
-    /// id come from the same snapshot.
+    /// `None` unless `avatar_id` is still loaded. Reads `/avatar` in one request
+    /// so the name and id come from the same snapshot.
     pub async fn avatar_name_for(&self, avatar_id: &str) -> Result<Option<String>> {
         Ok(self
             .node("/avatar")
@@ -198,7 +188,6 @@ impl OscQueryClient {
             .and_then(|n| avatar_name_if_current(&n, avatar_id)))
     }
 
-    /// All current avatar parameter values from `/avatar/parameters`.
     pub async fn avatar_parameters(&self) -> Result<BTreeMap<String, ParamValue>> {
         let mut out = BTreeMap::new();
         if let Some(node) = self.node("/avatar/parameters").await? {
@@ -208,8 +197,6 @@ impl OscQueryClient {
     }
 }
 
-/// The trimmed `name` child of an `/avatar` node, if its `change` child
-/// (the loaded avatar id) is `avatar_id` and the name is not empty.
 fn avatar_name_if_current(avatar: &OscQueryNode, avatar_id: &str) -> Option<String> {
     let loaded = avatar.find("/change")?.first_string()?;
     if loaded != avatar_id {

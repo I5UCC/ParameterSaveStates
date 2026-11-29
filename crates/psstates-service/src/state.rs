@@ -1,6 +1,3 @@
-//! Shared state behind a [`crate::Service`]: what is connected, which avatar
-//! is loaded, and the plumbing every module relies on.
-
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::AtomicBool;
@@ -32,7 +29,6 @@ impl AvatarRef {
     }
 }
 
-/// Snapshot of the service state.
 #[derive(Debug, Clone, Default)]
 pub struct Status {
     pub connected: bool,
@@ -43,9 +39,7 @@ pub struct Status {
     pub osc_port: u16,
     /// Port of our OSCQuery server.
     pub oscquery_port: u16,
-    /// Where OSC messages are sent to.
     pub osc_target: Option<SocketAddr>,
-    /// Long running operation in progress (e.g. "Saving profile...").
     pub busy: Option<String>,
     /// Incremented whenever stored data or the avatar changes, so views know
     /// when to reload cached data.
@@ -60,9 +54,7 @@ pub(crate) struct Connection {
 
 #[derive(Default)]
 pub(crate) struct ParamCache {
-    /// Values of the current avatar as reported by VRChat.
     pub(crate) current: HashMap<String, ParamValue>,
-    /// Values of the previous avatar (used for auto-sync).
     pub(crate) previous: HashMap<String, ParamValue>,
 }
 
@@ -75,14 +67,12 @@ pub(crate) struct Inner {
     pub(crate) status: RwLock<Status>,
     pub(crate) connection: RwLock<Option<Connection>>,
     pub(crate) cache: Mutex<ParamCache>,
-    /// Recent notices with sequence numbers; every UI keeps its own cursor.
     pub(crate) notices: Mutex<NoticeLog>,
     pub(crate) on_change: RwLock<Vec<ChangeCallback>>,
     pub(crate) discovery: Mutex<Option<Discovery>>,
     /// VRChat instances seen via mDNS. They stay known until VRChat says goodbye
     /// or stops answering, so a failed connection attempt can be retried.
     pub(crate) known: Mutex<HashMap<String, Vec<SocketAddr>>>,
-    /// A connection attempt is running.
     pub(crate) connecting: AtomicBool,
 }
 

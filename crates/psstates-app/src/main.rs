@@ -18,12 +18,9 @@ pub const APP_TITLE: &str = "Parameter Save States";
 const LOG_FILE: &str = "ParameterSaveStates.log";
 const ICON_PNG: &[u8] = include_bytes!("../../../assets/icon.png");
 
-/// Commands sent to the main thread (from the tray, other instances, VR).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppCommand {
-    /// Show (or focus) the window.
     Show,
-    /// Exit the application.
     Exit,
     /// SteamVR is shutting down.
     VrQuit,
@@ -280,9 +277,7 @@ fn request_repaint(slot: &ContextSlot) {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WindowOutcome {
-    /// The user closed the window.
     Closed,
-    /// Exit was requested (e.g. from the tray).
     Exit,
 }
 
@@ -359,8 +354,6 @@ impl eframe::App for App {
         self.ui.borrow_mut().show(ctx);
     }
 }
-
-// ------------------------------------------------------------------ VR glue
 
 #[cfg(feature = "openvr")]
 struct VrIntegration(psstates_vr::VrHandle);

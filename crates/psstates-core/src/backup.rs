@@ -1,5 +1,3 @@
-//! Backup export / import as zip archives.
-//!
 //! Native archives contain `settings.json` and `avatars/*.json`. Archives
 //! produced by the legacy Unity version (zip of the `Profiles` folder) are
 //! detected automatically and imported through [`crate::legacy`].
@@ -22,9 +20,7 @@ const MAX_ENTRY_SIZE: u64 = 64 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ImportReport {
-    /// A native backup was restored; number of restored files.
     Native { files: usize },
-    /// A legacy backup was migrated.
     Legacy(MigrationReport),
 }
 
@@ -37,12 +33,11 @@ impl ImportReport {
     }
 }
 
-/// Suggested file name for a new backup.
 pub fn default_backup_file_name() -> String {
     format!("profiles-export-{}.zip", compact_utc_timestamp(unix_now()))
 }
 
-/// Writes all store files into a zip archive. Returns the number of files.
+/// Returns the number of files written.
 pub fn export_backup(store: &Store, dest: &Path) -> Result<usize> {
     let _guard = store.write_lock();
     let mut files = Vec::new();
@@ -106,7 +101,6 @@ fn read_entry<R: Read>(entry: &mut zip::read::ZipFile<'_, R>) -> Result<Vec<u8>>
     Ok(bytes)
 }
 
-/// Imports a backup archive (native or legacy).
 pub fn import_backup(store: &Store, src: &Path) -> Result<ImportReport> {
     let file = fs::File::open(src).map_err(|e| CoreError::io(src, e))?;
     let mut archive =

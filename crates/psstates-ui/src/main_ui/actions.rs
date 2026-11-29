@@ -1,5 +1,3 @@
-//! Executes the actions collected while drawing a frame.
-
 use psstates_core::backup::{default_backup_file_name, export_backup, import_backup};
 use psstates_core::legacy::{delete_legacy_dir, looks_like_legacy_dir, migrate_legacy_dir};
 use psstates_core::rules::normalize_fixed_parameters;
@@ -14,7 +12,12 @@ impl MainUi {
             Ok(v) => self.service.notice(NoticeLevel::Success, ok(v)),
             Err(e) => self.service.notice(NoticeLevel::Error, e.to_string()),
         }
-        self.service.notify_data_changed();
+    }
+
+    fn report_error<T>(&self, result: Result<T, CoreError>) {
+        if let Err(e) = result {
+            self.service.notice(NoticeLevel::Error, e.to_string());
+        }
     }
 
     pub(super) fn current_avatar(&self) -> Option<String> {
@@ -35,7 +38,6 @@ impl MainUi {
     }
 
     pub(super) fn handle(&mut self, action: Action) {
-        // Every action except opening a dialog closes the current one.
         if !matches!(action, Action::Open(_)) {
             self.dialog = None;
         }
@@ -62,13 +64,10 @@ impl MainUi {
             ),
             Action::Move(name, dir) => {
                 if let Some(id) = self.current_avatar() {
-                    if let Err(e) = self
+                    let r = self
                         .store()
-                        .update_avatar(&id, |a| a.move_profile(&name, dir))
-                    {
-                        self.service.notice(NoticeLevel::Error, e.to_string());
-                    }
-                    self.service.notify_data_changed();
+                        .update_avatar(&id, |a| a.move_profile(&name, dir));
+                    self.report_error(r);
                 }
             }
             Action::CopyPrevious => self.service.copy_from_previous(),
@@ -147,20 +146,14 @@ impl MainUi {
                     s.legacy_import_prompted = true;
                     Ok(())
                 });
-                if let Err(e) = r {
-                    self.service.notice(NoticeLevel::Error, e.to_string());
-                }
-                self.service.notify_data_changed();
+                self.report_error(r);
             }
             Action::SetTheme(theme) => {
                 let r = self.store().update_settings(|s| {
                     s.theme = theme;
                     Ok(())
                 });
-                if let Err(e) = r {
-                    self.service.notice(NoticeLevel::Error, e.to_string());
-                }
-                self.service.notify_data_changed();
+                self.report_error(r);
             }
             Action::Reconnect => self.service.reconnect(),
             Action::SaveList {
@@ -206,6 +199,5 @@ impl MainUi {
         self.filters = ScopedLists::default();
         self.auto_sync = ScopedLists::default();
         self.fixed = ScopedFixed::default();
-        self.data.invalidate();
     }
 }

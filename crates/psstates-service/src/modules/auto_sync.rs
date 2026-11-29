@@ -1,5 +1,3 @@
-//! Carry selected parameter values over from the previous avatar.
-
 use psstates_core::rules::{select_auto_sync, NameSet};
 
 use crate::state::{lock, Inner};

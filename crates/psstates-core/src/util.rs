@@ -32,7 +32,7 @@ pub fn utc_parts(unix: u64) -> (i64, u32, u32, u32, u32, u32) {
     )
 }
 
-/// `yyyyMMdd-HHmmss` (UTC) — used for backup file names.
+/// `yyyyMMdd-HHmmss` (UTC).
 pub fn compact_utc_timestamp(unix: u64) -> String {
     let (y, mo, d, h, mi, s) = utc_parts(unix);
     format!("{y:04}{mo:02}{d:02}-{h:02}{mi:02}{s:02}")

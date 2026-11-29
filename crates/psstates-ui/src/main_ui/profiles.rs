@@ -1,5 +1,3 @@
-//! The profiles page: connection summary, saving and applying profiles.
-
 use egui::{RichText, Ui};
 use psstates_core::MoveDirection;
 use psstates_service::Status;
@@ -152,7 +150,6 @@ impl MainUi {
         }
     }
 
-    /// Connection and avatar summary at the top of the profiles page.
     pub(super) fn status_bar(&mut self, ui: &mut Ui, status: &Status) {
         egui::Frame::group(ui.style())
             .inner_margin(egui::Margin::symmetric(10, 6))

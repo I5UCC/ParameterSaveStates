@@ -1,5 +1,3 @@
-//! Fixed parameters: always sent with the same value.
-
 use serde::{Deserialize, Serialize};
 
 use super::parameter::ParamValue;

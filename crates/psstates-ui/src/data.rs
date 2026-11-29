@@ -1,5 +1,3 @@
-//! Cached view of the store, reloaded when the service revision changes.
-
 use std::collections::HashMap;
 
 use psstates_core::{AvatarData, AvatarSummary, Settings, Store};
@@ -16,11 +14,6 @@ pub struct DataCache {
 }
 
 impl DataCache {
-    pub fn invalidate(&mut self) {
-        self.loaded_revision = None;
-    }
-
-    /// Reloads if the revision changed or the cache was invalidated.
     pub fn refresh(&mut self, store: &Store, status: &Status) {
         if self.loaded_revision == Some(status.revision) {
             return;
@@ -51,7 +44,6 @@ impl DataCache {
         }
     }
 
-    /// Loads (and caches) one avatar.
     pub fn avatar(&mut self, store: &Store, id: &str) -> &AvatarData {
         if !self.avatar_data.contains_key(id) {
             let data = store.avatar(id).unwrap_or_else(|e| {

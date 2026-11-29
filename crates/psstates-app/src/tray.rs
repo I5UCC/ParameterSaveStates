@@ -1,5 +1,3 @@
-//! System tray icon with "Open" and "Exit".
-//!
 //! The tray lives on its own thread. On Windows that thread runs a Win32
 //! message loop (required by tray-icon); on Linux the StatusNotifierItem
 //! backend talks D-Bus on a worker thread, so ours just keeps it alive.
@@ -20,7 +18,7 @@ pub struct Tray {
 }
 
 impl Tray {
-    /// Creates the tray icon. Fails if no tray is available.
+    /// Fails if no tray is available.
     pub fn spawn(
         icon_rgba: (Vec<u8>, u32, u32),
         send: Arc<dyn Fn(AppCommand) + Send + Sync>,
@@ -49,7 +47,6 @@ impl Drop for Tray {
     }
 }
 
-/// Tells the tray thread to exit its loop.
 struct StopSignal {
     #[cfg(windows)]
     thread_id: u32,

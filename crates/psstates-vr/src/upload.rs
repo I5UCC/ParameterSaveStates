@@ -1,5 +1,3 @@
-//! How rendered frames reach SteamVR.
-//!
 //! * **Windows:** a D3D11 texture on SteamVR's GPU, updated in place and shown
 //!   with `SetOverlayTexture`. The compositor copies it GPU to GPU.
 //! * **Everywhere else (and as a fallback):** `SetOverlayRaw`, which sends the
@@ -174,7 +172,6 @@ pub(crate) mod d3d11 {
             })
         }
 
-        /// Copies `rgba` into the texture and hands it to SteamVR.
         pub fn upload(
             &self,
             session: &Session<'_>,

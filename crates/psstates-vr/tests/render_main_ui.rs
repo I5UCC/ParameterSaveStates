@@ -137,7 +137,6 @@ fn renders_overlay_and_desktop_views() {
         w,
         h,
     );
-    // The desktop window.
     let (w, h, ppp) = (1100, 720, 1.0);
     check(
         "desktop_profiles",

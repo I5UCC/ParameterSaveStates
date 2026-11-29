@@ -1,5 +1,3 @@
-//! Reusable widgets: cards, avatar picker, name list editor, fixed parameter editor.
-
 use egui::{Color32, RichText, Ui};
 use psstates_core::model::FixedParam;
 use psstates_core::rules::{normalize_name_list, resolve_fixed_from_profile};
@@ -9,7 +7,6 @@ pub const GREEN: Color32 = Color32::from_rgb(34, 197, 94);
 pub const AMBER: Color32 = Color32::from_rgb(245, 158, 11);
 pub const RED: Color32 = Color32::from_rgb(244, 63, 94);
 
-/// A framed section with a title.
 pub fn card<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
     egui::Frame::group(ui.style())
         .inner_margin(12.0)
@@ -25,8 +22,6 @@ pub fn card<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
 pub fn hint(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).weak().small());
 }
-
-// ------------------------------------------------------------------ picker
 
 /// Searchable avatar selection combo box.
 #[derive(Default)]
@@ -89,8 +84,6 @@ impl AvatarPicker {
         changed
     }
 }
-
-// ------------------------------------------------------------- list editor
 
 /// Editor for a list of parameter names with explicit save.
 #[derive(Default)]
@@ -199,8 +192,6 @@ impl ListEditor {
         save
     }
 }
-
-// ------------------------------------------------------- fixed parameters
 
 struct FixedRow {
     name: String,
@@ -345,7 +336,6 @@ impl FixedEditor {
             self.dirty = true;
         }
 
-        // Fill values from a saved profile.
         ui.add_space(6.0);
         egui::CollapsingHeader::new("Fill values from a saved profile")
             .id_salt(format!("{id_salt}_fill_header"))

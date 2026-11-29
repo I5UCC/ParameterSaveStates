@@ -1,5 +1,3 @@
-//! The settings page and its tabs.
-
 mod fixed;
 mod general;
 mod lists;

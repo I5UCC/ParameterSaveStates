@@ -1,5 +1,3 @@
-//! Title bar: tabs, theme toggle and connection state.
-
 use egui::{RichText, Ui};
 use psstates_core::Theme;
 use psstates_service::VERSION;

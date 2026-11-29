@@ -8,7 +8,6 @@ mod widgets;
 
 pub use main_ui::MainUi;
 
-/// State of the optional SteamVR integration, shown in the settings.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct VrState {
     /// Connected to SteamVR and the dashboard overlay exists.
@@ -18,7 +17,6 @@ pub struct VrState {
     pub error: Option<String>,
 }
 
-/// Implemented by the VR integration so the UI can show and change its settings.
 pub trait VrControl: Send + Sync {
     fn state(&self) -> VrState;
     fn set_auto_launch(&self, enabled: bool);
@@ -72,7 +70,6 @@ pub(crate) fn apply_style(ctx: &egui::Context, overlay: bool) {
     });
 }
 
-/// Applies the theme to an egui context.
 pub fn apply_theme(ctx: &egui::Context, theme: psstates_core::Theme) {
     let mut visuals = match theme {
         psstates_core::Theme::Dark => egui::Visuals::dark(),

@@ -32,7 +32,6 @@ const FIXED_FILE: &str = "FixedParameters.json";
 const WEB_UI_SETTINGS_FILE: &str = "WebUiSettings.json";
 const REORDER_TMP_PREFIX: &str = "__reorder_tmp_";
 
-/// Summary of a legacy import.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MigrationReport {
     pub avatars: usize,
@@ -112,7 +111,6 @@ struct LegacyWebUiSettings {
     theme: String,
 }
 
-/// Heuristic: does this directory look like a legacy `Profiles` folder?
 pub fn looks_like_legacy_dir(dir: &Path) -> bool {
     if [
         APPLY_SETTINGS_FILE,
@@ -134,8 +132,6 @@ pub fn looks_like_legacy_dir(dir: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Deletes a legacy `Profiles` folder (and its contents).
-///
 /// Refuses to delete directories that do not look like a legacy folder.
 pub fn delete_legacy_dir(dir: &Path) -> Result<()> {
     if !looks_like_legacy_dir(dir) {
@@ -165,7 +161,6 @@ fn parse_profile_file_name(file_name: &str) -> (Option<i64>, String) {
     (None, file_name.to_string())
 }
 
-/// Converts one legacy `{Item1, Item2}` entry.
 fn convert_value(entry: &LegacyEntry) -> Option<ParamValue> {
     let raw = entry.value.as_deref()?.trim();
     let ty = ParamType::from_osc_tag(entry.ty.as_deref()?.trim())?;
@@ -305,9 +300,7 @@ fn read_legacy_avatar(
     Ok((name, profiles))
 }
 
-/// Imports a legacy `Profiles` directory into `store`, merging with existing
-/// data. Existing profiles are never overwritten: clashing names get a
-/// ` (legacy)` suffix.
+/// Existing profiles are never overwritten: clashing names get a ` (legacy)` suffix.
 pub fn migrate_legacy_dir(store: &Store, dir: &Path) -> Result<MigrationReport> {
     if !dir.is_dir() {
         return Err(CoreError::invalid(format!(
@@ -317,7 +310,6 @@ pub fn migrate_legacy_dir(store: &Store, dir: &Path) -> Result<MigrationReport> 
     }
     let mut report = MigrationReport::default();
 
-    // Global settings.
     let apply: LegacyApplySettings = read_legacy_json(&dir.join(APPLY_SETTINGS_FILE), &mut report);
     let auto: LegacyAutoSync = read_legacy_json(&dir.join(AUTO_SYNC_FILE), &mut report);
     let fixed_raw: LegacyFixedParameters = read_legacy_json(&dir.join(FIXED_FILE), &mut report);
@@ -335,7 +327,6 @@ pub fn migrate_legacy_dir(store: &Store, dir: &Path) -> Result<MigrationReport> 
         Ok(())
     })?;
 
-    // Avatars.
     let mut avatar_dirs: Vec<_> = fs::read_dir(dir)
         .map_err(|e| CoreError::io(dir, e))?
         .flatten()

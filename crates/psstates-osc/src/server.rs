@@ -16,7 +16,6 @@ struct ServerState {
     root: OscQueryNode,
 }
 
-/// Builds the namespace tree we expose.
 pub fn build_tree() -> OscQueryNode {
     let mut root = OscQueryNode::container("/");
     root.insert(
@@ -52,7 +51,6 @@ async fn handle(state: Arc<ServerState>, uri: Uri) -> Response {
     }
 }
 
-/// The `HOST_INFO` we advertise.
 pub fn host_info(name: &str, osc_port: u16) -> HostInfo {
     HostInfo {
         name: name.to_string(),
@@ -72,7 +70,6 @@ pub fn host_info(name: &str, osc_port: u16) -> HostInfo {
     }
 }
 
-/// Serves an OSCQuery namespace on an already bound listener.
 pub fn serve_oscquery(listener: TcpListener, host_info: HostInfo, root: OscQueryNode) {
     let state = Arc::new(ServerState { host_info, root });
     let app = Router::new().fallback(move |uri: Uri| handle(state.clone(), uri));
@@ -83,7 +80,6 @@ pub fn serve_oscquery(listener: TcpListener, host_info: HostInfo, root: OscQuery
     });
 }
 
-/// Starts the server on all interfaces with a random port and returns the port.
 pub async fn start_oscquery_server(name: &str, osc_port: u16) -> std::io::Result<u16> {
     let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0))).await?;
     let port = listener.local_addr()?.port();

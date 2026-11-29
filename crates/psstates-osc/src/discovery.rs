@@ -1,5 +1,3 @@
-//! mDNS advertising (so VRChat finds us) and browsing (so we find VRChat).
-//!
 //! VRChat ignores unsolicited mDNS announcements. It only notices our service
 //! when it sees a multicast *response* that lists it, which happens when we
 //! query for `_oscjson._tcp` and our own advertiser answers. Two mdns-sd
@@ -34,17 +32,16 @@ const ANNOUNCED_SETTLE: Duration = Duration::from_millis(300);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DiscoveryEvent {
-    /// A VRChat OSCQuery service was resolved. Addresses are ordered by
-    /// preference (loopback first).
+    /// Addresses are ordered by preference (loopback first).
     Found {
         instance: String,
         addrs: Vec<SocketAddr>,
     },
-    /// A VRChat OSCQuery service went away.
-    Lost { instance: String },
+    Lost {
+        instance: String,
+    },
 }
 
-/// Extracts the instance name from a full mDNS service name.
 fn instance_name(fullname: &str) -> &str {
     fullname
         .strip_suffix(OSCQUERY_SERVICE_TYPE)
@@ -73,14 +70,12 @@ pub struct Discovery {
     browser: Arc<Browser>,
 }
 
-/// The replaceable browsing daemon.
 struct Browser {
     daemon: Mutex<Option<ServiceDaemon>>,
     events: mpsc::UnboundedSender<DiscoveryEvent>,
 }
 
 impl Discovery {
-    /// Advertises our OSC and OSCQuery services and starts browsing for VRChat.
     pub fn start(
         instance: &str,
         osc_port: u16,
@@ -144,8 +139,7 @@ impl Discovery {
         })
     }
 
-    /// Browses again with a fresh daemon. This re-queries the network for
-    /// VRChat instances and makes VRChat see our service again.
+    /// Also makes VRChat see our service again.
     pub fn refresh(&self) -> Result<()> {
         self.browser.restart()
     }
@@ -168,7 +162,6 @@ impl Discovery {
 }
 
 impl Browser {
-    /// Replaces the browsing daemon with a fresh one and starts browsing.
     fn restart(&self) -> Result<()> {
         let daemon = ServiceDaemon::new().context("Failed to start mDNS daemon")?;
         let receiver = daemon

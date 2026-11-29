@@ -1,5 +1,3 @@
-//! Track which avatar VRChat has loaded and react when it changes.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -23,8 +21,8 @@ impl Inner {
         }
     }
 
-    /// Handles an avatar change. With `force`, fixed parameters are re-applied
-    /// even if the avatar did not change (e.g. after reconnecting).
+    /// With `force`, fixed parameters are re-applied even if the avatar did not
+    /// change (e.g. after reconnecting).
     pub(crate) fn on_avatar_change(self: &Arc<Self>, id: String, force: bool) {
         let changed = {
             let mut st = write(&self.status);

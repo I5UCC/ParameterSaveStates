@@ -1,5 +1,3 @@
-//! Core data model, persistence and business rules for ParameterSaveStates.
-//!
 //! This crate is deliberately free of networking and UI code so that it can be
 //! unit tested in isolation and shared between the desktop UI, the optional VR
 //! overlay and any future HTTP API.

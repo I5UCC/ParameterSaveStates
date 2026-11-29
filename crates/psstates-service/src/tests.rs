@@ -1,5 +1,3 @@
-//! Service-level tests that drive the modules against a real local socket.
-
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -26,9 +24,18 @@ fn service() -> (tokio::runtime::Runtime, Service, tempfile::TempDir) {
 }
 
 #[test]
+fn direct_store_writes_bump_the_revision() {
+    let (_rt, svc, _dir) = service();
+    let before = svc.status().revision;
+    svc.store()
+        .update_avatar("avtr_a", |a| a.add_profile(Some("A"), Default::default()))
+        .unwrap();
+    assert!(svc.status().revision > before);
+}
+
+#[test]
 fn avatar_change_applies_auto_sync_and_fixed() {
     let (rt, svc, _dir) = service();
-    // Capture what we send.
     let sink = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     sink.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
     svc.inner.sender.set_target(sink.local_addr().unwrap());

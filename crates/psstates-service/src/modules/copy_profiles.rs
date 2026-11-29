@@ -1,11 +1,8 @@
-//! Copy all profiles from one avatar to another.
-
 use anyhow::{anyhow, bail, Result};
 
 use crate::state::{read, Inner};
 
 impl Inner {
-    /// Copies the profiles of the previous avatar to the current one.
     pub(crate) fn copy_from_previous(&self) -> Result<String> {
         let (current, previous) = {
             let st = read(&self.status);
@@ -16,7 +13,6 @@ impl Inner {
         self.copy_profiles(&previous.id, &current.id)
     }
 
-    /// Copies the profiles of `source_avatar` to the current avatar.
     pub(crate) fn copy_from_avatar(&self, source_avatar: &str) -> Result<String> {
         let current = self
             .current_avatar_id()
@@ -35,7 +31,6 @@ impl Inner {
         let copied = self
             .store
             .update_avatar(to, |a| Ok(a.copy_profiles_from(&source)))?;
-        self.bump_revision();
         Ok(format!(
             "Copied {copied} profile(s) from {}",
             source.display()

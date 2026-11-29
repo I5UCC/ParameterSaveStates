@@ -1,5 +1,3 @@
-//! Minimal, dynamically loaded OpenVR bindings.
-//!
 //! Only the handful of calls needed for a dashboard overlay are bound. The
 //! interfaces are accessed through their C function tables (`FnTable:`
 //! prefix), with indices matching the interface versions below. The
@@ -18,7 +16,6 @@ pub const IVR_SYSTEM: &str = "IVRSystem_022";
 pub const IVR_OVERLAY: &str = "IVROverlay_027";
 pub const IVR_APPLICATIONS: &str = "IVRApplications_007";
 
-/// Environment variable with an explicit path to the openvr_api library.
 pub const LIB_PATH_ENV: &str = "PSSTATES_OPENVR_LIB";
 
 #[cfg(windows)]
@@ -133,7 +130,6 @@ type GetInterfaceFn = unsafe extern "C" fn(*const c_char, *mut i32) -> *mut c_vo
 type IsVersionValidFn = unsafe extern "C" fn(*const c_char) -> bool;
 type InitErrorDescFn = unsafe extern "C" fn(i32) -> *const c_char;
 
-/// The loaded `openvr_api` library.
 pub struct OpenVrLib {
     init: InitFn,
     shutdown: ShutdownFn,
@@ -261,7 +257,7 @@ unsafe fn entry<F: Copy>(table: FnTable, index: usize) -> F {
     std::mem::transmute_copy::<*const c_void, F>(&ptr)
 }
 
-/// An initialised OpenVR connection. Shuts OpenVR down when dropped.
+/// Shuts OpenVR down when dropped.
 pub struct Session<'a> {
     lib: &'a OpenVrLib,
     system: FnTable,
@@ -290,7 +286,6 @@ macro_rules! call {
     }};
 }
 
-/// OpenVR error code (0 = success).
 fn check(what: &str, code: i32) -> Result<()> {
     if code == 0 {
         Ok(())
@@ -463,7 +458,6 @@ impl Session<'_> {
         check("SetOverlayMouseScale", code)
     }
 
-    /// Uploads RGBA8 pixels (rows top to bottom).
     pub fn set_overlay_from_file(&self, handle: OverlayHandle, path: &Path) -> Result<()> {
         let path = cstring(&path.to_string_lossy());
         let code = call!(
@@ -476,6 +470,7 @@ impl Session<'_> {
         check("SetOverlayFromFile", code)
     }
 
+    /// Uploads RGBA8 pixels (rows top to bottom).
     pub fn set_overlay_raw(
         &self,
         handle: OverlayHandle,
@@ -668,7 +663,6 @@ mod live {
                 .upload(session, overlay, &mut frame, w, h)
                 .expect("raw upload");
 
-            // The normal path.
             let mut uploader = Uploader::new(session, w, h);
             frame[7] ^= 0xff;
             uploader

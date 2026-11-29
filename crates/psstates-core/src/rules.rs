@@ -1,5 +1,3 @@
-//! Parameter matching, normalisation and "what to send" rules.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::error::{CoreError, Result};
@@ -107,7 +105,6 @@ pub fn effective_fixed_parameters(global: &[FixedParam], avatar: &[FixedParam]) 
     map.into_values().collect()
 }
 
-/// OSC address for a fixed parameter name.
 pub fn fixed_parameter_address(name: &str) -> String {
     let name = name.trim();
     if name.starts_with('/') {
@@ -117,7 +114,6 @@ pub fn fixed_parameter_address(name: &str) -> String {
     }
 }
 
-/// Messages to send when applying a profile, honouring the exclusion filter.
 pub fn profile_messages(profile: &Profile, excluded: &NameSet) -> Vec<(String, ParamValue)> {
     profile
         .parameters
@@ -127,7 +123,6 @@ pub fn profile_messages(profile: &Profile, excluded: &NameSet) -> Vec<(String, P
         .collect()
 }
 
-/// Messages to send for fixed parameters.
 pub fn fixed_messages(fixed: &[FixedParam]) -> Vec<(String, ParamValue)> {
     fixed
         .iter()
@@ -135,8 +130,6 @@ pub fn fixed_messages(fixed: &[FixedParam]) -> Vec<(String, ParamValue)> {
         .collect()
 }
 
-/// Values from the previous avatar's parameter snapshot that should be
-/// carried over to the new avatar. Sorted by address.
 pub fn select_auto_sync(
     snapshot: &HashMap<String, ParamValue>,
     names: &NameSet,
@@ -150,8 +143,7 @@ pub fn select_auto_sync(
     out
 }
 
-/// Looks up the given names in a profile and returns them as fixed
-/// parameters with the profile's values. Unknown names are omitted.
+/// Unknown names are omitted.
 pub fn resolve_fixed_from_profile(profile: &Profile, names: &[String]) -> Vec<FixedParam> {
     names
         .iter()

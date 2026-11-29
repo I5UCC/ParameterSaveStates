@@ -1,5 +1,3 @@
-//! File based persistence.
-//!
 //! Layout below the data root:
 //!
 //! ```text
@@ -9,11 +7,13 @@
 //!
 //! All writes are atomic (write to a temporary file and rename) and all
 //! read-modify-write cycles are serialised through a process wide lock.
+//! Releasing that lock notifies the [`Store::on_change`] listeners, so no
+//! write can forget to tell the views to reload.
 
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -24,21 +24,44 @@ use crate::model::{AvatarData, AvatarSummary, Settings, FORMAT_VERSION};
 pub const SETTINGS_FILE: &str = "settings.json";
 pub const AVATARS_DIR: &str = "avatars";
 
-#[derive(Debug, Clone)]
+type Listener = Arc<dyn Fn() + Send + Sync>;
+
+#[derive(Clone)]
 pub struct Store {
     root: PathBuf,
     lock: Arc<Mutex<()>>,
+    listeners: Arc<RwLock<Vec<Listener>>>,
+}
+
+impl std::fmt::Debug for Store {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Store").field("root", &self.root).finish()
+    }
+}
+
+/// Holds the write lock; notifies the listeners once released.
+pub(crate) struct WriteGuard<'a> {
+    store: &'a Store,
+    lock: Option<MutexGuard<'a, ()>>,
+}
+
+impl Drop for WriteGuard<'_> {
+    fn drop(&mut self) {
+        drop(self.lock.take());
+        self.store.notify();
+    }
 }
 
 impl Store {
-    /// Opens (and creates if necessary) a store rooted at `root`.
+    /// Creates the directory if needed.
     pub fn open(root: impl Into<PathBuf>) -> Result<Self> {
         let root = root.into();
         let avatars = root.join(AVATARS_DIR);
         fs::create_dir_all(&avatars).map_err(|e| CoreError::io(&avatars, e))?;
         Ok(Self {
             root,
-            lock: Arc::new(Mutex::new(())),
+            lock: Arc::default(),
+            listeners: Arc::default(),
         })
     }
 
@@ -46,8 +69,31 @@ impl Store {
         &self.root
     }
 
-    pub(crate) fn write_lock(&self) -> MutexGuard<'_, ()> {
-        self.lock.lock().unwrap_or_else(|e| e.into_inner())
+    /// Called after every write operation, outside the write lock. Also called
+    /// when the operation failed or changed nothing, so it must be cheap.
+    pub fn on_change(&self, f: impl Fn() + Send + Sync + 'static) {
+        self.listeners
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(Arc::new(f));
+    }
+
+    fn notify(&self) {
+        let listeners = self
+            .listeners
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        for f in listeners {
+            f();
+        }
+    }
+
+    pub(crate) fn write_lock(&self) -> WriteGuard<'_> {
+        WriteGuard {
+            store: self,
+            lock: Some(self.lock.lock().unwrap_or_else(|e| e.into_inner())),
+        }
     }
 
     fn settings_path(&self) -> PathBuf {
@@ -58,19 +104,16 @@ impl Store {
         self.root.join(AVATARS_DIR)
     }
 
-    /// Path of the file storing the given avatar.
     pub fn avatar_path(&self, avatar_id: &str) -> PathBuf {
         self.avatars_dir()
             .join(format!("{}.json", avatar_file_stem(avatar_id)))
     }
 
-    // ---------------------------------------------------------------- settings
-
     pub fn settings(&self) -> Result<Settings> {
         Ok(read_json(&self.settings_path())?.unwrap_or_default())
     }
 
-    /// Read-modify-write of the global settings. Nothing is written if `f` fails.
+    /// Nothing is written if `f` fails.
     pub fn update_settings<R>(&self, f: impl FnOnce(&mut Settings) -> Result<R>) -> Result<R> {
         let _guard = self.write_lock();
         let path = self.settings_path();
@@ -81,13 +124,11 @@ impl Store {
         Ok(result)
     }
 
-    // ----------------------------------------------------------------- avatars
-
     pub fn avatar_exists(&self, avatar_id: &str) -> bool {
         self.avatar_path(avatar_id).is_file()
     }
 
-    /// Loads an avatar; returns an empty [`AvatarData`] if nothing is stored.
+    /// Returns an empty [`AvatarData`] if nothing is stored.
     pub fn avatar(&self, avatar_id: &str) -> Result<AvatarData> {
         validate_avatar_id(avatar_id)?;
         let mut data: AvatarData =
@@ -98,7 +139,7 @@ impl Store {
         Ok(data)
     }
 
-    /// Read-modify-write of one avatar. Nothing is written if `f` fails.
+    /// Nothing is written if `f` fails.
     pub fn update_avatar<R>(
         &self,
         avatar_id: &str,
@@ -126,7 +167,7 @@ impl Store {
         Ok(result)
     }
 
-    /// Updates the cached display name of an avatar (only writes on change).
+    /// Only writes on change.
     pub fn set_avatar_name(&self, avatar_id: &str, name: &str) -> Result<()> {
         let name = name.trim();
         if name.is_empty() {
@@ -141,7 +182,7 @@ impl Store {
         })
     }
 
-    /// Deletes all stored data of an avatar. Returns whether anything was deleted.
+    /// Returns whether anything was deleted.
     pub fn delete_avatar(&self, avatar_id: &str) -> Result<bool> {
         validate_avatar_id(avatar_id)?;
         let _guard = self.write_lock();
@@ -182,7 +223,6 @@ impl Store {
         Ok(out)
     }
 
-    /// Avatars that have at least one profile.
     pub fn avatars_with_profiles(&self) -> Result<Vec<AvatarSummary>> {
         Ok(self
             .list_avatars()?
@@ -202,7 +242,6 @@ impl Store {
     }
 }
 
-/// Rejects ids that cannot possibly be VRChat avatar ids.
 pub fn validate_avatar_id(avatar_id: &str) -> Result<()> {
     if avatar_id.trim().is_empty() {
         return Err(CoreError::invalid("avatarId is required"));
@@ -265,6 +304,30 @@ mod tests {
     use super::*;
     use crate::model::ParamValue;
     use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn writes_notify_after_releasing_the_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let (s, c) = (store.clone(), calls.clone());
+        store.on_change(move || {
+            assert!(
+                s.lock.try_lock().is_ok(),
+                "listener ran under the write lock"
+            );
+            c.fetch_add(1, Ordering::SeqCst);
+        });
+
+        store.update_settings(|_| Ok(())).unwrap();
+        store.update_avatar("avtr_a", |_| Ok(())).unwrap();
+        store
+            .update_avatar("avtr_a", |a| a.rename_profile("missing", "x"))
+            .unwrap_err();
+        store.delete_avatar("avtr_a").unwrap();
+        assert_eq!(calls.load(Ordering::SeqCst), 4);
+    }
 
     #[test]
     fn roundtrip_and_listing() {

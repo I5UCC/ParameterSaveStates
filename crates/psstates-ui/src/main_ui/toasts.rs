@@ -1,5 +1,3 @@
-//! Short-lived messages shown in the corner (outcomes of use cases).
-
 use std::time::{Duration, Instant};
 
 use egui::Align2;

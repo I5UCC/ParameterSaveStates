@@ -1,5 +1,3 @@
-//! Plain OSC over UDP.
-
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket as StdUdpSocket};
 use std::sync::RwLock;
@@ -11,7 +9,6 @@ use tokio::sync::mpsc;
 
 use crate::VRCHAT_DEFAULT_OSC_PORT;
 
-/// A received OSC message.
 #[derive(Debug, Clone, PartialEq)]
 pub struct IncomingMessage {
     pub addr: String,
@@ -19,7 +16,6 @@ pub struct IncomingMessage {
 }
 
 impl IncomingMessage {
-    /// First argument as a parameter value (float, int or bool).
     pub fn param_value(&self) -> Option<ParamValue> {
         match self.args.first()? {
             OscType::Float(f) if f.is_finite() => Some(ParamValue::Float(*f)),
@@ -38,7 +34,6 @@ impl IncomingMessage {
     }
 }
 
-/// Binds the receiving socket on all interfaces with a random port.
 pub async fn bind_receiver() -> io::Result<(UdpSocket, u16)> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await?;
     let port = socket.local_addr()?.port();
@@ -56,7 +51,6 @@ fn flatten(packet: OscPacket, out: &mut Vec<IncomingMessage>) {
     }
 }
 
-/// Receives packets until the channel is closed.
 pub async fn run_receiver(socket: UdpSocket, tx: mpsc::UnboundedSender<IncomingMessage>) {
     let mut buf = vec![0u8; 65_536];
     loop {
@@ -83,7 +77,6 @@ pub async fn run_receiver(socket: UdpSocket, tx: mpsc::UnboundedSender<IncomingM
     }
 }
 
-/// Sends OSC messages to VRChat.
 #[derive(Debug)]
 pub struct OscSender {
     socket: StdUdpSocket,
@@ -126,7 +119,7 @@ impl OscSender {
         Ok(())
     }
 
-    /// Sends all messages, returning the number successfully sent.
+    /// Returns the number successfully sent.
     pub fn send_all<'a>(&self, msgs: impl IntoIterator<Item = &'a (String, ParamValue)>) -> usize {
         msgs.into_iter()
             .filter(|(addr, value)| match self.send(addr, *value) {

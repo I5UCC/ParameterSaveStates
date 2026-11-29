@@ -1,5 +1,3 @@
-//! Send a saved profile (plus fixed parameters) to VRChat.
-
 use anyhow::{anyhow, Result};
 use psstates_core::rules::{profile_messages, NameSet};
 

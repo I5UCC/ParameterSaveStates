@@ -1,5 +1,3 @@
-//! General settings: copy and delete avatar data, backup, legacy import, SteamVR, about.
-
 use egui::{RichText, Ui};
 use psstates_service::VERSION;
 

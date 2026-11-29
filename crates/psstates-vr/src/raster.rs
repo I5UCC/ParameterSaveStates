@@ -1,5 +1,3 @@
-//! A small CPU rasteriser for egui meshes.
-//!
 //! egui already anti-aliases through feathered vertices, so plain
 //! (non-multisampled) triangle filling with premultiplied alpha blending
 //! gives the same visual result as the GPU backends. Rendering into a CPU
@@ -55,7 +53,6 @@ impl Texture {
     }
 }
 
-/// Renders egui output into an RGBA8 buffer.
 pub struct SoftwareRenderer {
     width: usize,
     height: usize,
