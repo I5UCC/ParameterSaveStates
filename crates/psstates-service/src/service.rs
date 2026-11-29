@@ -3,7 +3,7 @@ use std::future::Future;
 use std::sync::{Arc, Mutex, RwLock};
 
 use anyhow::{Context, Result};
-use psstates_core::Store;
+use psstates_core::{Store, StoreReader};
 use psstates_vrchat::discovery::Discovery;
 use psstates_vrchat::osc::{self, OscSender};
 use psstates_vrchat::{server, SERVICE_NAME};
@@ -17,6 +17,7 @@ use crate::vrchat_connection::event_loop;
 #[derive(Clone)]
 pub struct Service {
     pub(crate) inner: Arc<Inner>,
+    store: StoreReader,
 }
 
 impl Service {
@@ -80,11 +81,15 @@ impl Service {
         });
         rt.spawn(osc::run_receiver(socket, osc_tx));
         rt.spawn(event_loop(inner.clone(), osc_rx, disc_rx));
-        Ok(Self { inner })
+        Ok(Self {
+            store: inner.store.reader(),
+            inner,
+        })
     }
 
-    pub fn store(&self) -> &Store {
-        &self.inner.store
+    /// Read-only: stored data changes only through the use cases.
+    pub fn store(&self) -> &StoreReader {
+        &self.store
     }
 
     pub fn runtime(&self) -> &Handle {

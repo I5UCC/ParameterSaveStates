@@ -15,4 +15,4 @@ pub use model::{
     AvatarData, AvatarSummary, FixedParam, MoveDirection, NameSet, ParamType, ParamValue, Profile,
     Settings, Theme,
 };
-pub use store::Store;
+pub use store::{Store, StoreReader};

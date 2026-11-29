@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use anyhow::{anyhow, Result};
-use psstates_core::{legacy, paths};
-use psstates_service::VERSION;
+use psstates_core::paths;
+use psstates_service::{migrate_legacy_data, VERSION};
 
 use crate::{desktop, open_store};
 
@@ -45,7 +45,7 @@ fn migrate(dir: Option<PathBuf>) -> Result<()> {
         None => paths::legacy_profiles_dir()
             .ok_or_else(|| anyhow!("No legacy data found; pass the 'Profiles' folder"))?,
     };
-    let report = legacy::migrate_legacy_dir(&open_store()?, &dir)?;
+    let report = migrate_legacy_data(&open_store()?, &dir)?;
     println!("{}", report.summary());
     for w in &report.warnings {
         println!("warning: {w}");

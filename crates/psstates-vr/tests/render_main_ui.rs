@@ -28,9 +28,8 @@ fn setup() -> Setup {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path()).unwrap();
     // No mDNS: a VRChat running on this machine must not change the result.
-    let service = Service::start_with(rt.handle().clone(), store, false).unwrap();
-    service
-        .store()
+    let service = Service::start_with(rt.handle().clone(), store.clone(), false).unwrap();
+    store
         .update_avatar("avtr_demo", |a| {
             for name in [
                 "Casual",

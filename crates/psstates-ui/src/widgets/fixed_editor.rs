@@ -1,7 +1,7 @@
 use egui::{RichText, Ui};
 use psstates_core::model::fixed_parameter;
 use psstates_core::model::FixedParam;
-use psstates_core::{AvatarSummary, ParamType, ParamValue, Store};
+use psstates_core::{AvatarSummary, ParamType, ParamValue, StoreReader};
 
 use super::{hint, AvatarPicker, AMBER, GREEN, RED};
 
@@ -65,7 +65,7 @@ impl FixedEditor {
         ui: &mut Ui,
         id_salt: &str,
         avatars: &[AvatarSummary],
-        store: &Store,
+        store: &StoreReader,
     ) -> Option<Vec<FixedParam>> {
         let mut remove = None;
         ui.push_id(id_salt, |ui| {
@@ -232,7 +232,7 @@ impl FixedEditor {
         save
     }
 
-    fn fill_from_profile(&mut self, store: &Store) {
+    fn fill_from_profile(&mut self, store: &StoreReader) {
         let (Some(avatar_id), Some(profile_name)) =
             (self.fill_avatar.selected.clone(), self.fill_profile.clone())
         else {

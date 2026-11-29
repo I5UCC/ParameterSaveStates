@@ -240,6 +240,41 @@ impl Store {
     pub(crate) fn write_settings_locked(&self, settings: &Settings) -> Result<()> {
         write_json_atomic(&self.settings_path(), settings)
     }
+
+    pub fn reader(&self) -> StoreReader {
+        StoreReader(self.clone())
+    }
+}
+
+/// Read-only access to a [`Store`], for code that must change stored data
+/// only through the use cases.
+///
+/// ```compile_fail
+/// # fn write(store: &psstates_core::StoreReader) {
+/// store.update_settings(|_| Ok(()));
+/// # }
+/// ```
+#[derive(Debug, Clone)]
+pub struct StoreReader(Store);
+
+impl StoreReader {
+    pub fn root(&self) -> &Path {
+        self.0.root()
+    }
+
+    pub fn settings(&self) -> Result<Settings> {
+        self.0.settings()
+    }
+
+    /// Returns an empty [`AvatarData`] if nothing is stored.
+    pub fn avatar(&self, avatar_id: &str) -> Result<AvatarData> {
+        self.0.avatar(avatar_id)
+    }
+
+    /// Sorted by display name (case-insensitive).
+    pub fn list_avatars(&self) -> Result<Vec<AvatarSummary>> {
+        self.0.list_avatars()
+    }
 }
 
 pub fn validate_avatar_id(avatar_id: &str) -> Result<()> {

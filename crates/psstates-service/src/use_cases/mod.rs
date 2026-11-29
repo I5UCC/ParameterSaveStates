@@ -14,6 +14,8 @@ mod parameter_filters;
 mod save_profile;
 mod theme;
 
+pub use legacy_import::migrate_legacy_data;
+
 /// Which avatars a parameter setting applies to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Scope {

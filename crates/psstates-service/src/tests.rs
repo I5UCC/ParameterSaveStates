@@ -41,7 +41,8 @@ fn run(svc: &Service, use_case: impl FnOnce(&Service)) -> Notice {
 fn managing_profiles_works_on_the_current_avatar() {
     let (_rt, svc, _dir) = service();
     svc.preview("VRChat-Client-T", "avtr_a", "A");
-    svc.store()
+    svc.inner
+        .store
         .update_avatar("avtr_a", |a| a.add_profile(Some("Old"), Default::default()))
         .unwrap();
 
@@ -88,10 +89,79 @@ fn parameter_settings_are_saved_for_their_scope() {
 }
 
 #[test]
+fn backup_restores_deleted_avatar_data() {
+    let (_rt, svc, _dir) = service();
+    svc.inner
+        .store
+        .update_avatar("avtr_a", |a| {
+            a.add_profile(Some("Casual"), Default::default())
+        })
+        .unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let backup = out.path().join("backup.zip");
+
+    let export = run(&svc, |s| s.export_backup(backup.clone()));
+    assert_eq!(export.level, NoticeLevel::Success, "{}", export.text);
+    run(&svc, |s| s.delete_avatar_data("avtr_a".into()));
+    assert!(svc.store().avatar("avtr_a").unwrap().profiles.is_empty());
+
+    let import = run(&svc, |s| s.import_backup(backup.clone()));
+    assert_eq!(import.level, NoticeLevel::Success, "{}", import.text);
+    assert!(svc
+        .store()
+        .avatar("avtr_a")
+        .unwrap()
+        .find_profile("Casual")
+        .is_some());
+}
+
+#[test]
+fn legacy_import_only_accepts_old_profiles_folders() {
+    let (_rt, svc, _dir) = service();
+    let unrelated = tempfile::tempdir().unwrap();
+    let rejected = run(&svc, |s| s.import_legacy_data(unrelated.path().into()));
+    assert_eq!(rejected.level, NoticeLevel::Error);
+    assert!(!svc.store().settings().unwrap().legacy_import_prompted);
+
+    let legacy = tempfile::tempdir().unwrap();
+    std::fs::write(
+        legacy.path().join("AutoSync.json"),
+        r#"{ "parameterNames": ["Hue"] }"#,
+    )
+    .unwrap();
+    let avatar = legacy.path().join("avtr_1111");
+    std::fs::create_dir(&avatar).unwrap();
+    std::fs::write(
+        avatar.join("1_Casual"),
+        r#"{ "/avatar/parameters/Mode": { "Item1": "3", "Item2": "i" } }"#,
+    )
+    .unwrap();
+
+    let imported = run(&svc, |s| s.import_legacy_data(legacy.path().into()));
+    assert!(
+        imported
+            .text
+            .starts_with("Imported 1 profile(s) for 1 avatar(s)"),
+        "{}",
+        imported.text
+    );
+    let settings = svc.store().settings().unwrap();
+    assert!(settings.legacy_import_prompted);
+    assert_eq!(settings.auto_sync_parameters, ["Hue"]);
+    assert!(svc
+        .store()
+        .avatar("avtr_1111")
+        .unwrap()
+        .find_profile("Casual")
+        .is_some());
+}
+
+#[test]
 fn direct_store_writes_bump_the_revision() {
     let (_rt, svc, _dir) = service();
     let before = svc.status().revision;
-    svc.store()
+    svc.inner
+        .store
         .update_avatar("avtr_a", |a| a.add_profile(Some("A"), Default::default()))
         .unwrap();
     assert!(svc.status().revision > before);
@@ -135,7 +205,8 @@ fn avatar_change_applies_auto_sync_and_fixed() {
     sink.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
     svc.inner.sender.set_target(sink.local_addr().unwrap());
 
-    svc.store()
+    svc.inner
+        .store
         .update_settings(|s| {
             s.auto_sync_parameters = vec!["Hue".into()];
             s.fixed_parameters = vec![FixedParam::new("Glasses", ParamValue::Bool(true))];

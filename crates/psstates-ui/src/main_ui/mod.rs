@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use psstates_core::model::FixedParam;
-use psstates_core::{MoveDirection, Store, Theme};
+use psstates_core::{MoveDirection, StoreReader, Theme};
 use psstates_service::{NoticeCursor, Scope, Service, Status};
 
 use crate::data::DataCache;
@@ -196,7 +196,7 @@ impl MainUi {
         self.style_applied = false;
     }
 
-    fn store(&self) -> &Store {
+    fn store(&self) -> &StoreReader {
         self.service.store()
     }
 

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use psstates_core::{AvatarData, AvatarSummary, Settings, Store};
+use psstates_core::{AvatarData, AvatarSummary, Settings, StoreReader};
 use psstates_service::Status;
 
 #[derive(Default)]
@@ -14,7 +14,7 @@ pub struct DataCache {
 }
 
 impl DataCache {
-    pub fn refresh(&mut self, store: &Store, status: &Status) {
+    pub fn refresh(&mut self, store: &StoreReader, status: &Status) {
         if self.loaded_revision == Some(status.revision) {
             return;
         }
@@ -44,7 +44,7 @@ impl DataCache {
         }
     }
 
-    pub fn avatar(&mut self, store: &Store, id: &str) -> &AvatarData {
+    pub fn avatar(&mut self, store: &StoreReader, id: &str) -> &AvatarData {
         if !self.avatar_data.contains_key(id) {
             let data = store.avatar(id).unwrap_or_else(|e| {
                 self.error = Some(e.to_string());

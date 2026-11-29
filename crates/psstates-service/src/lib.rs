@@ -4,7 +4,7 @@
 //! Everything a user can do lives in `use_cases/`, one file per use case,
 //! with its [`Service`] entry point next to its logic. Use cases run in the
 //! background and report their outcome as [`Notice`]s. Read state via
-//! [`Service::status`] and stored data via [`Service::store`].
+//! [`Service::status`] and stored data via [`Service::store`], which is read-only.
 
 mod notices;
 mod service;
@@ -18,7 +18,7 @@ mod tests;
 pub use notices::{Notice, NoticeCursor, NoticeLevel};
 pub use service::Service;
 pub use state::{AvatarRef, Status};
-pub use use_cases::Scope;
+pub use use_cases::{migrate_legacy_data, Scope};
 
 pub const VERSION: &str = match option_env!("PSSTATES_VERSION") {
     Some(v) => v,
