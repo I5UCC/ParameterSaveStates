@@ -68,7 +68,9 @@ impl Inner {
         // Give VRChat a moment to update its OSCQuery tree.
         tokio::time::sleep(Duration::from_millis(300)).await;
         let Some(client) = self.client() else { return };
-        let name = match client.current_avatar_name().await {
+        // Only accepts the name while `id` is still the loaded avatar, so a
+        // quick second switch can't store another avatar's name under `id`.
+        let name = match client.avatar_name_for(&id).await {
             Ok(Some(name)) => name,
             Ok(None) => return,
             Err(e) => {

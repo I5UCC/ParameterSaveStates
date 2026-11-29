@@ -188,13 +188,14 @@ impl OscQueryClient {
             .filter(|s| !s.is_empty()))
     }
 
-    /// Current avatar display name (`/avatar/name` value), if VRChat exposes it.
-    pub async fn current_avatar_name(&self) -> Result<Option<String>> {
+    /// Display name (`/avatar/name`) of the avatar with `avatar_id`, if that
+    /// avatar is still loaded. Reads `/avatar` in one request so the name and
+    /// id come from the same snapshot.
+    pub async fn avatar_name_for(&self, avatar_id: &str) -> Result<Option<String>> {
         Ok(self
-            .node("/avatar/name")
+            .node("/avatar")
             .await?
-            .and_then(|n| n.first_string().map(|s| s.trim().to_string()))
-            .filter(|s| !s.is_empty()))
+            .and_then(|n| avatar_name_if_current(&n, avatar_id)))
     }
 
     /// All current avatar parameter values from `/avatar/parameters`.
@@ -207,9 +208,46 @@ impl OscQueryClient {
     }
 }
 
+/// The trimmed `name` child of an `/avatar` node, if its `change` child
+/// (the loaded avatar id) is `avatar_id` and the name is not empty.
+fn avatar_name_if_current(avatar: &OscQueryNode, avatar_id: &str) -> Option<String> {
+    let loaded = avatar.find("/change")?.first_string()?;
+    if loaded != avatar_id {
+        return None;
+    }
+    let name = avatar.find("/name")?.first_string()?.trim();
+    (!name.is_empty()).then(|| name.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn avatar_name_only_for_loaded_avatar() {
+        let node: OscQueryNode = serde_json::from_str(
+            r#"{ "FULL_PATH": "/avatar", "ACCESS": 0, "CONTENTS": {
+              "change": { "FULL_PATH": "/avatar/change", "ACCESS": 3, "TYPE": "s", "VALUE": ["avtr_a"] },
+              "name": { "FULL_PATH": "/avatar/name", "ACCESS": 1, "TYPE": "s", "VALUE": [" ǃYuna "] }
+            } }"#,
+        )
+        .unwrap();
+        assert_eq!(
+            avatar_name_if_current(&node, "avtr_a").as_deref(),
+            Some("ǃYuna")
+        );
+        assert_eq!(avatar_name_if_current(&node, "avtr_b"), None);
+
+        // While an avatar loads, VRChat clears both values.
+        let loading: OscQueryNode = serde_json::from_str(
+            r#"{ "FULL_PATH": "/avatar", "ACCESS": 0, "CONTENTS": {
+              "change": { "FULL_PATH": "/avatar/change", "ACCESS": 3, "TYPE": "s", "VALUE": [""] },
+              "name": { "FULL_PATH": "/avatar/name", "ACCESS": 1, "TYPE": "s", "VALUE": [""] }
+            } }"#,
+        )
+        .unwrap();
+        assert_eq!(avatar_name_if_current(&loading, "avtr_a"), None);
+    }
 
     const VRC_TREE: &str = r#"{
       "FULL_PATH": "/avatar/parameters", "ACCESS": 0,
