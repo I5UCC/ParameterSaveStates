@@ -1,13 +1,13 @@
 [package]
 name = "psstates-service"
-description = "Application service: connects VRChat (OSC/OSCQuery) with the profile store"
+description = "The use cases of ParameterSaveStates, driven by any UI"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
 psstates-core.workspace = true
-psstates-osc.workspace = true
+psstates-vrchat.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 tokio.workspace = true

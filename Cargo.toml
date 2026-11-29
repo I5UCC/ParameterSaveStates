@@ -2,7 +2,7 @@
 resolver = "2"
 members = [
     "crates/psstates-core",
-    "crates/psstates-osc",
+    "crates/psstates-vrchat",
     "crates/psstates-service",
     "crates/psstates-ui",
     "crates/psstates-vr",
@@ -19,7 +19,7 @@ repository = "https://github.com/I5UCC/ParameterSaveStates"
 
 [workspace.dependencies]
 psstates-core = { path = "crates/psstates-core" }
-psstates-osc = { path = "crates/psstates-osc" }
+psstates-vrchat = { path = "crates/psstates-vrchat" }
 psstates-service = { path = "crates/psstates-service" }
 psstates-vr = { path = "crates/psstates-vr" }
 psstates-ui = { path = "crates/psstates-ui" }

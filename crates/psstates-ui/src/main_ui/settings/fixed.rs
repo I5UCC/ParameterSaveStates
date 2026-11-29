@@ -25,7 +25,7 @@ impl MainUi {
             if let Some(items) = fixed.global.ui(ui, "fixed_global", &avatars, &store) {
                 fixed.global.mark_saved();
                 actions.push(Action::SaveFixed {
-                    avatar: None,
+                    scope: Scope::AllAvatars,
                     items,
                 });
             }
@@ -40,7 +40,7 @@ impl MainUi {
                 if let Some(items) = fixed.avatar.ui(ui, "fixed_avatar", &avatars, &store) {
                     fixed.avatar.mark_saved();
                     actions.push(Action::SaveFixed {
-                        avatar: Some(id),
+                        scope: Scope::Avatar(id),
                         items,
                     });
                 }

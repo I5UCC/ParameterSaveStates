@@ -1,13 +1,12 @@
 use std::collections::HashMap;
 use std::future::Future;
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, RwLock};
 
 use anyhow::{Context, Result};
 use psstates_core::Store;
-use psstates_osc::discovery::Discovery;
-use psstates_osc::osc::{self, OscSender};
-use psstates_osc::{server, SERVICE_NAME};
+use psstates_vrchat::discovery::Discovery;
+use psstates_vrchat::osc::{self, OscSender};
+use psstates_vrchat::{server, SERVICE_NAME};
 use tokio::runtime::Handle;
 use tokio::sync::mpsc;
 
@@ -66,13 +65,12 @@ impl Service {
             rt: rt.clone(),
             sender,
             status: RwLock::new(status),
-            connection: RwLock::new(None),
+            connection: RwLock::default(),
             cache: Mutex::new(ParamCache::default()),
             notices: Mutex::new(NoticeLog::default()),
             on_change: RwLock::new(Vec::new()),
             discovery: Mutex::new(discovery),
             known: Mutex::new(HashMap::new()),
-            connecting: AtomicBool::new(false),
         });
         let weak = Arc::downgrade(&inner);
         inner.store.on_change(move || {
@@ -125,48 +123,14 @@ impl Service {
     /// rendering UI previews and tests without a running VRChat.
     #[doc(hidden)]
     pub fn preview(&self, instance: &str, avatar_id: &str, avatar_name: &str) {
-        {
-            let mut st = write(&self.inner.status);
-            st.connected = true;
+        self.inner.update_status(|st| {
             st.vrchat_instance = Some(instance.to_string());
             st.current_avatar = Some(AvatarRef {
                 id: avatar_id.to_string(),
                 name: Some(avatar_name.to_string()),
             });
-            st.revision += 1;
-        }
-        self.inner.notify();
-    }
-
-    pub fn save_profile(&self, name: Option<String>) {
-        let inner = self.inner.clone();
-        self.spawn(async move { inner.save_profile(name, None).await });
-    }
-
-    pub fn override_profile(&self, name: String) {
-        let inner = self.inner.clone();
-        self.spawn(async move { inner.save_profile(None, Some(name)).await });
-    }
-
-    /// Also sends the fixed parameters.
-    pub fn apply_profile(&self, name: String) {
-        let inner = self.inner.clone();
-        self.spawn(async move { inner.apply_profile(&name) });
-    }
-
-    pub fn copy_from_previous(&self) {
-        let inner = self.inner.clone();
-        self.spawn(async move { inner.copy_from_previous() });
-    }
-
-    pub fn copy_from_avatar(&self, source_avatar: String) {
-        let inner = self.inner.clone();
-        self.spawn(async move { inner.copy_from_avatar(&source_avatar) });
-    }
-
-    pub fn reconnect(&self) {
-        let inner = self.inner.clone();
-        self.inner.rt.spawn(async move { inner.reconnect() });
+            true
+        });
     }
 
     /// Stops advertising via mDNS. Call before exiting.
@@ -176,17 +140,48 @@ impl Service {
         }
     }
 
-    /// Reports the outcome as a notice.
-    fn spawn<F>(&self, fut: F)
+    /// For use cases that talk to VRChat. Reports the outcome as a notice.
+    pub(crate) fn spawn<F>(&self, f: impl FnOnce(Arc<Inner>) -> F)
     where
         F: Future<Output = Result<String>> + Send + 'static,
     {
         let inner = self.inner.clone();
-        self.inner.rt.spawn(async move {
-            match fut.await {
-                Ok(msg) => inner.push_notice(NoticeLevel::Success, msg),
-                Err(e) => inner.push_notice(NoticeLevel::Error, format!("{e:#}")),
+        let fut = f(inner.clone());
+        self.inner
+            .rt
+            .spawn(async move { report(&inner, fut.await) });
+    }
+
+    /// For use cases that only touch files: runs `f` on the blocking pool and
+    /// reports the outcome as a notice.
+    pub(crate) fn spawn_blocking(&self, f: impl FnOnce(&Inner) -> Result<String> + Send + 'static) {
+        let inner = self.inner.clone();
+        self.inner
+            .rt
+            .spawn_blocking(move || report(&inner, f(&inner)));
+    }
+
+    /// Like [`Service::spawn_blocking`], but only failures are reported.
+    pub(crate) fn spawn_blocking_quietly(
+        &self,
+        f: impl FnOnce(&Inner) -> Result<()> + Send + 'static,
+    ) {
+        let inner = self.inner.clone();
+        self.inner.rt.spawn_blocking(move || {
+            if let Err(e) = f(&inner) {
+                report_error(&inner, e);
             }
         });
     }
+}
+
+fn report(inner: &Inner, result: Result<String>) {
+    match result {
+        Ok(msg) => inner.push_notice(NoticeLevel::Success, msg),
+        Err(e) => report_error(inner, e),
+    }
+}
+
+fn report_error(inner: &Inner, e: anyhow::Error) {
+    inner.push_notice(NoticeLevel::Error, format!("{e:#}"));
 }

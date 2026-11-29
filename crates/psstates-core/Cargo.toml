@@ -1,6 +1,6 @@
 [package]
 name = "psstates-core"
-description = "Data model, storage and rules for ParameterSaveStates"
+description = "Domain model, rules and storage for ParameterSaveStates"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -90,8 +90,9 @@ impl MainUi {
         });
         ui.add_space(8.0);
 
+        let legacy_dir = self.service.legacy_folder();
         card(ui, "Import from the old (Unity) version", |ui| {
-            match &self.legacy_dir {
+            match &legacy_dir {
                 Some(dir) => {
                     ui.label(format!("Found old data at {}", dir.display()));
                 }
@@ -100,7 +101,7 @@ impl MainUi {
                 }
             }
             ui.horizontal_wrapped(|ui| {
-                if let Some(dir) = &self.legacy_dir {
+                if let Some(dir) = &legacy_dir {
                     if ui.button("Import old profiles").clicked() {
                         self.actions.push(Action::MigrateLegacy(dir.clone()));
                     }
@@ -108,7 +109,7 @@ impl MainUi {
                 if ui.button("Choose 'Profiles' folder...").clicked() {
                     self.actions.push(Action::PickLegacyDir);
                 }
-                if let Some(dir) = &self.legacy_dir {
+                if let Some(dir) = &legacy_dir {
                     if ui.button("🗑 Delete old folder").clicked() {
                         self.actions
                             .push(Action::Open(Dialog::DeleteLegacy(dir.clone())));

@@ -24,7 +24,7 @@ impl MainUi {
         let row_h = ui.spacing().interact_size.y;
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let can_save = status.connected && status.busy.is_none();
+                let can_save = status.connected() && status.busy.is_none();
                 let save = ui
                     .add_enabled(
                         can_save,
@@ -114,7 +114,7 @@ impl MainUi {
                                     }));
                                 }
                                 if ui
-                                    .add_enabled(status.connected, egui::Button::new("Override"))
+                                    .add_enabled(status.connected(), egui::Button::new("Override"))
                                     .on_hover_text("Replace with the current avatar state")
                                     .clicked()
                                 {
@@ -176,7 +176,7 @@ impl MainUi {
                                         .truncate(),
                                     );
                                 }
-                                None if status.connected => {
+                                None if status.connected() => {
                                     ui.label(RichText::new("Waiting for an avatar...").weak());
                                 }
                                 None => {
@@ -203,7 +203,7 @@ impl MainUi {
                 if let Some(err) = &status.discovery_error {
                     ui.colored_label(RED, format!("Network discovery unavailable: {err}"));
                 }
-                if !status.connected {
+                if !status.connected() {
                     hint(
                         ui,
                         "Make sure OSC is enabled in VRChat (Action Menu > Options > OSC > Enabled).",

@@ -1,16 +1,15 @@
-//! The application service ties VRChat (OSC / OSCQuery / mDNS) to the profile
-//! store. It is UI agnostic: the desktop UI, the VR overlay and a possible
-//! HTTP API all drive the same [`Service`].
+//! The application service ties VRChat to the profile store. It is UI
+//! agnostic: the desktop UI and the VR overlay drive the same [`Service`].
 //!
-//! * Read state via [`Service::status`] (cheap clone).
-//! * Fire-and-forget operations (`save_profile`, `apply_profile`, ...) run on
-//!   the tokio runtime and report results as [`Notice`]s.
-//! * Pure storage operations go directly through [`Service::store`].
+//! Everything a user can do lives in `use_cases/`, one file per use case,
+//! with its [`Service`] entry point next to its logic. Use cases run in the
+//! background and report their outcome as [`Notice`]s. Read state via
+//! [`Service::status`] and stored data via [`Service::store`].
 
-mod modules;
 mod notices;
 mod service;
 mod state;
+mod use_cases;
 mod vrchat_connection;
 
 #[cfg(test)]
@@ -19,6 +18,7 @@ mod tests;
 pub use notices::{Notice, NoticeCursor, NoticeLevel};
 pub use service::Service;
 pub use state::{AvatarRef, Status};
+pub use use_cases::Scope;
 
 pub const VERSION: &str = match option_env!("PSSTATES_VERSION") {
     Some(v) => v,

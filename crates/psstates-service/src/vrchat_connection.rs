@@ -1,16 +1,16 @@
 use std::net::{IpAddr, SocketAddr};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
-use psstates_osc::discovery::DiscoveryEvent;
-use psstates_osc::osc::IncomingMessage;
-use psstates_osc::oscquery::{HostInfo, OscQueryClient};
-use psstates_osc::VRCHAT_DEFAULT_OSC_PORT;
+use psstates_vrchat::discovery::DiscoveryEvent;
+use psstates_vrchat::osc::IncomingMessage;
+use psstates_vrchat::oscquery::{HostInfo, OscQueryClient};
+use psstates_vrchat::VRCHAT_DEFAULT_OSC_PORT;
 use tokio::sync::mpsc;
 
 use crate::notices::NoticeLevel;
 use crate::state::{lock, read, write, Connection, Inner};
+use crate::Service;
 
 const HEALTH_INTERVAL: Duration = Duration::from_secs(5);
 const RETRY_INTERVAL: Duration = Duration::from_secs(2);
@@ -39,6 +39,13 @@ pub(crate) async fn event_loop(
     }
 }
 
+impl Service {
+    pub fn reconnect(&self) {
+        let inner = self.inner.clone();
+        self.inner.rt.spawn(async move { inner.reconnect() });
+    }
+}
+
 impl Inner {
     pub(crate) fn handle_discovery(self: &Arc<Self>, ev: DiscoveryEvent) {
         match ev {
@@ -56,23 +63,30 @@ impl Inner {
     }
 
     fn connected_instance(&self) -> Option<String> {
-        read(&self.connection).as_ref().map(|c| c.instance.clone())
+        read(&self.connection).instance().map(str::to_string)
     }
 
     /// VRChat announces itself via mDNS slightly before its OSCQuery HTTP server
     /// answers, so a single attempt is not enough; [`Inner::retry_tick`] keeps
     /// calling this until a connection is established.
     fn spawn_connect(self: &Arc<Self>) {
-        if read(&self.connection).is_some() || lock(&self.known).is_empty() {
+        if lock(&self.known).is_empty() {
             return;
         }
-        if self.connecting.swap(true, Ordering::SeqCst) {
-            return;
+        {
+            let mut conn = write(&self.connection);
+            if !matches!(*conn, Connection::Idle) {
+                return;
+            }
+            *conn = Connection::Connecting;
         }
         let me = self.clone();
         self.rt.spawn(async move {
             me.connect_known().await;
-            me.connecting.store(false, Ordering::SeqCst);
+            let mut conn = write(&me.connection);
+            if matches!(*conn, Connection::Connecting) {
+                *conn = Connection::Idle;
+            }
         });
     }
 
@@ -109,17 +123,15 @@ impl Inner {
         };
         let target = SocketAddr::new(ip, port);
         self.sender.set_target(target);
-        *write(&self.connection) = Some(Connection {
+        *write(&self.connection) = Connection::Connected {
             instance: instance.clone(),
             client: client.clone(),
-        });
-        {
-            let mut st = write(&self.status);
-            st.connected = true;
+        };
+        self.update_status(|st| {
             st.vrchat_instance = Some(instance.clone());
             st.osc_target = Some(target);
-            st.revision += 1;
-        }
+            true
+        });
         self.push_notice(NoticeLevel::Info, format!("Connected to {instance}"));
 
         match client.current_avatar_id().await {
@@ -129,22 +141,24 @@ impl Inner {
         }
     }
 
+    /// Leaves an attempt that is still connecting alone, so it can't be
+    /// duplicated by the next one.
     pub(crate) fn disconnect(&self, reason: &str) {
-        let had = write(&self.connection).take().is_some();
-        {
-            let mut st = write(&self.status);
-            st.connected = false;
-            st.vrchat_instance = None;
-            st.revision += 1;
-        }
+        let had = {
+            let mut conn = write(&self.connection);
+            let had = matches!(*conn, Connection::Connected { .. });
+            if had {
+                *conn = Connection::Idle;
+            }
+            had
+        };
+        self.update_status(|st| st.vrchat_instance.take().is_some());
         if had {
             self.push_notice(NoticeLevel::Info, reason.to_string());
-        } else {
-            self.notify();
         }
     }
 
-    pub(crate) fn reconnect(self: &Arc<Self>) {
+    fn reconnect(self: &Arc<Self>) {
         self.disconnect("Reconnecting...");
         self.refresh_discovery();
         // Instances we already know about can be tried right away.

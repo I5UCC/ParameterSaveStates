@@ -2,8 +2,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use psstates_core::model::FixedParam;
-use psstates_core::{paths, MoveDirection, Store, Theme};
-use psstates_service::{NoticeCursor, Service, Status};
+use psstates_core::{MoveDirection, Store, Theme};
+use psstates_service::{NoticeCursor, Scope, Service, Status};
 
 use crate::data::DataCache;
 use crate::widgets::{AvatarPicker, FixedEditor, ListEditor};
@@ -73,11 +73,11 @@ enum Action {
     Reconnect,
     SaveList {
         kind: ListKind,
-        avatar: Option<String>,
+        scope: Scope,
         items: Vec<String>,
     },
     SaveFixed {
-        avatar: Option<String>,
+        scope: Scope,
         items: Vec<FixedParam>,
     },
     Open(Dialog),
@@ -114,7 +114,6 @@ pub struct MainUi {
     fixed: ScopedFixed,
     copy_picker: AvatarPicker,
     delete_picker: AvatarPicker,
-    legacy_dir: Option<PathBuf>,
     legacy_checked: bool,
     notice_cursor: NoticeCursor,
     vr: Option<Arc<dyn VrControl>>,
@@ -149,7 +148,6 @@ impl MainUi {
             fixed: ScopedFixed::default(),
             copy_picker: AvatarPicker::default(),
             delete_picker: AvatarPicker::default(),
-            legacy_dir: paths::legacy_profiles_dir(),
             legacy_checked: false,
         }
     }

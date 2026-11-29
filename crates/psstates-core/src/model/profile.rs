@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::parameter::ParamValue;
+use super::parameter_names::NameSet;
 use crate::error::{CoreError, Result};
 use crate::util::unix_now;
 
@@ -30,6 +31,15 @@ impl Profile {
             updated_at: Some(now),
             parameters,
         }
+    }
+
+    /// The values to send when applying this profile.
+    pub fn values_except(&self, excluded: &NameSet) -> Vec<(String, ParamValue)> {
+        self.parameters
+            .iter()
+            .filter(|(addr, _)| !excluded.matches(addr))
+            .map(|(addr, v)| (addr.clone(), *v))
+            .collect()
     }
 }
 
@@ -68,5 +78,20 @@ mod tests {
         assert!(validate_profile_name(&"x".repeat(200)).is_err());
         // Characters that were invalid as Windows file names are fine now.
         assert_eq!(validate_profile_name(" a/b:c* ").unwrap(), "a/b:c*");
+    }
+
+    #[test]
+    fn excluded_values_are_not_sent() {
+        let profile = Profile::new(
+            "p",
+            BTreeMap::from([
+                ("/avatar/parameters/Keep".into(), ParamValue::Int(1)),
+                ("/avatar/parameters/FT/Drop".into(), ParamValue::Int(2)),
+            ]),
+        );
+        assert_eq!(
+            profile.values_except(&NameSet::new(["Drop"])),
+            vec![("/avatar/parameters/Keep".into(), ParamValue::Int(1))]
+        );
     }
 }

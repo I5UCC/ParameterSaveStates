@@ -8,12 +8,12 @@ The Unity project in the repository root stays until this version reaches featur
 
 | Crate | Purpose |
 |---|---|
-| `psstates-core` | Data model, JSON storage, matching rules, legacy migration, backup zip |
-| `psstates-osc` | OSC (UDP), OSCQuery client and server, and mDNS discovery |
-| `psstates-service` | Connects VRChat to the store: avatar changes, auto-sync, fixed parameters, save and apply |
+| `psstates-core` | Domain model and its rules, JSON storage, backup zip and legacy file formats |
+| `psstates-vrchat` | Talking to VRChat: OSC (UDP), OSCQuery client and server, mDNS discovery |
+| `psstates-service` | The use cases, one file each in `use_cases/` (save, apply, auto-sync, backup, ...), plus the connection to VRChat |
 | `psstates-ui` | egui UI that renders into any `egui::Context` (desktop window and VR overlay) |
 | `psstates-vr` | Optional SteamVR dashboard overlay: dynamically loaded OpenVR bindings and a CPU renderer |
-| `psstates-app` | `ParameterSaveStates` binary: window, tray icon, single instance, CLI |
+| `psstates-app` | `ParameterSaveStates` binary: CLI, desktop lifecycle, window, tray icon, single instance |
 | `xtask` | `cargo xtask package` builds the release archives |
 
 ## Build and run

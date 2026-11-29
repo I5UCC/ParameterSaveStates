@@ -41,7 +41,7 @@ impl MainUi {
         if let Some(busy) = &self.status.busy {
             ui.label(busy);
             ui.spinner();
-        } else if self.status.connected {
+        } else if self.status.connected() {
             ui.colored_label(GREEN, "Connected")
                 .on_hover_text(self.status.vrchat_instance.as_deref().unwrap_or("VRChat"));
         } else {

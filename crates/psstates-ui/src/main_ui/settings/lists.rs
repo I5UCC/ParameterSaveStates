@@ -43,7 +43,7 @@ impl MainUi {
                 lists.global.mark_saved();
                 actions.push(Action::SaveList {
                     kind,
-                    avatar: None,
+                    scope: Scope::AllAvatars,
                     items,
                 });
             }
@@ -63,7 +63,7 @@ impl MainUi {
                     lists.avatar.mark_saved();
                     actions.push(Action::SaveList {
                         kind,
-                        avatar: Some(id),
+                        scope: Scope::Avatar(id),
                         items,
                     });
                 }

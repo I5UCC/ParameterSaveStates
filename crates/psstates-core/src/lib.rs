@@ -7,13 +7,12 @@ pub mod error;
 pub mod legacy;
 pub mod model;
 pub mod paths;
-pub mod rules;
 pub mod store;
 pub mod util;
 
 pub use error::{CoreError, Result};
 pub use model::{
-    AvatarData, AvatarSummary, FixedParam, MoveDirection, ParamType, ParamValue, Profile, Settings,
-    Theme,
+    AvatarData, AvatarSummary, FixedParam, MoveDirection, NameSet, ParamType, ParamValue, Profile,
+    Settings, Theme,
 };
 pub use store::Store;

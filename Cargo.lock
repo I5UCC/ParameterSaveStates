@@ -2906,28 +2906,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "psstates-osc"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "mdns-sd",
- "psstates-core",
- "reqwest",
- "rosc",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
-]
-
-[[package]]
 name = "psstates-service"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "psstates-core",
- "psstates-osc",
+ "psstates-vrchat",
  "rosc",
  "serde_json",
  "tempfile",
@@ -2961,6 +2945,22 @@ dependencies = [
  "tokio",
  "tracing",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "psstates-vrchat"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "mdns-sd",
+ "psstates-core",
+ "reqwest",
+ "rosc",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

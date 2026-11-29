@@ -19,10 +19,10 @@ use std::path::Path;
 use serde::Deserialize;
 
 use crate::error::{CoreError, Result};
+use crate::model::{fixed_parameter, parameter_names};
 use crate::model::{
     validate_profile_name, AvatarData, FixedParam, ParamType, ParamValue, Profile, Theme,
 };
-use crate::rules::{normalize_fixed_parameters, normalize_name_list};
 use crate::store::Store;
 
 const NAME_FILE: &str = "Name";
@@ -222,11 +222,11 @@ fn merge_fixed(existing: &[FixedParam], imported: Vec<FixedParam>) -> Vec<FixedP
         .into_iter()
         .chain(existing.iter().cloned())
         .collect();
-    normalize_fixed_parameters(merged).unwrap_or_else(|_| existing.to_vec())
+    fixed_parameter::normalize(merged).unwrap_or_else(|_| existing.to_vec())
 }
 
 fn merge_names(existing: &[String], imported: Vec<String>) -> Vec<String> {
-    normalize_name_list(existing.iter().cloned().chain(imported))
+    parameter_names::normalize(existing.iter().cloned().chain(imported))
 }
 
 struct LegacyProfileFile {

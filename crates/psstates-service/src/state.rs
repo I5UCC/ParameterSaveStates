@@ -1,13 +1,12 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use psstates_core::model::display_avatar;
 use psstates_core::{ParamValue, Store};
-use psstates_osc::discovery::Discovery;
-use psstates_osc::osc::OscSender;
-use psstates_osc::oscquery::OscQueryClient;
+use psstates_vrchat::discovery::Discovery;
+use psstates_vrchat::osc::OscSender;
+use psstates_vrchat::oscquery::OscQueryClient;
 use tokio::runtime::Handle;
 
 use crate::notices::NoticeLog;
@@ -31,7 +30,6 @@ impl AvatarRef {
 
 #[derive(Debug, Clone, Default)]
 pub struct Status {
-    pub connected: bool,
     pub vrchat_instance: Option<String>,
     pub current_avatar: Option<AvatarRef>,
     pub previous_avatar: Option<AvatarRef>,
@@ -41,15 +39,43 @@ pub struct Status {
     pub oscquery_port: u16,
     pub osc_target: Option<SocketAddr>,
     pub busy: Option<String>,
-    /// Incremented whenever stored data or the avatar changes, so views know
+    /// Incremented whenever the status or stored data changes, so views know
     /// when to reload cached data.
     pub revision: u64,
     pub discovery_error: Option<String>,
 }
 
-pub(crate) struct Connection {
-    pub(crate) instance: String,
-    pub(crate) client: OscQueryClient,
+impl Status {
+    pub fn connected(&self) -> bool {
+        self.vrchat_instance.is_some()
+    }
+}
+
+#[derive(Default)]
+pub(crate) enum Connection {
+    #[default]
+    Idle,
+    Connecting,
+    Connected {
+        instance: String,
+        client: OscQueryClient,
+    },
+}
+
+impl Connection {
+    pub(crate) fn instance(&self) -> Option<&str> {
+        match self {
+            Connection::Connected { instance, .. } => Some(instance),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn client(&self) -> Option<&OscQueryClient> {
+        match self {
+            Connection::Connected { client, .. } => Some(client),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -65,7 +91,7 @@ pub(crate) struct Inner {
     pub(crate) rt: Handle,
     pub(crate) sender: OscSender,
     pub(crate) status: RwLock<Status>,
-    pub(crate) connection: RwLock<Option<Connection>>,
+    pub(crate) connection: RwLock<Connection>,
     pub(crate) cache: Mutex<ParamCache>,
     pub(crate) notices: Mutex<NoticeLog>,
     pub(crate) on_change: RwLock<Vec<ChangeCallback>>,
@@ -73,7 +99,6 @@ pub(crate) struct Inner {
     /// VRChat instances seen via mDNS. They stay known until VRChat says goodbye
     /// or stops answering, so a failed connection attempt can be retried.
     pub(crate) known: Mutex<HashMap<String, Vec<SocketAddr>>>,
-    pub(crate) connecting: AtomicBool,
 }
 
 pub(crate) fn read<T>(l: &RwLock<T>) -> RwLockReadGuard<'_, T> {
@@ -94,14 +119,32 @@ impl Inner {
         }
     }
 
+    /// The only way to change the status: `f` returns whether it changed
+    /// anything, and only then the revision is bumped and views are notified.
+    pub(crate) fn update_status(&self, f: impl FnOnce(&mut Status) -> bool) -> bool {
+        let changed = {
+            let mut st = write(&self.status);
+            let changed = f(&mut st);
+            if changed {
+                st.revision += 1;
+            }
+            changed
+        };
+        if changed {
+            self.notify();
+        }
+        changed
+    }
+
     pub(crate) fn bump_revision(&self) {
-        write(&self.status).revision += 1;
-        self.notify();
+        self.update_status(|_| true);
     }
 
     pub(crate) fn set_busy(&self, busy: Option<&str>) {
-        write(&self.status).busy = busy.map(str::to_string);
-        self.notify();
+        self.update_status(|st| {
+            st.busy = busy.map(str::to_string);
+            true
+        });
     }
 
     pub(crate) fn current_avatar_id(&self) -> Option<String> {
@@ -111,8 +154,24 @@ impl Inner {
             .map(|a| a.id.clone())
     }
 
+    pub(crate) fn require_current_avatar(&self) -> anyhow::Result<String> {
+        self.current_avatar_id()
+            .ok_or_else(|| anyhow::anyhow!("No current avatar detected"))
+    }
+
     pub(crate) fn client(&self) -> Option<OscQueryClient> {
-        read(&self.connection).as_ref().map(|c| c.client.clone())
+        read(&self.connection).client().cloned()
+    }
+
+    /// For store I/O inside async operations: runs `f` on the blocking pool.
+    pub(crate) async fn with_store<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&Store) -> T + Send + 'static,
+    ) -> T {
+        let store = self.store.clone();
+        tokio::task::spawn_blocking(move || f(&store))
+            .await
+            .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
     }
 
     pub(crate) fn refresh_discovery(&self) {

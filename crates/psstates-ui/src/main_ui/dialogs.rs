@@ -12,9 +12,9 @@ impl MainUi {
         if self.data.settings.legacy_import_prompted {
             return;
         }
-        if let Some(dir) = &self.legacy_dir {
+        if let Some(dir) = self.service.legacy_folder() {
             if self.dialog.is_none() {
-                self.dialog = Some(Dialog::LegacyPrompt(dir.clone()));
+                self.dialog = Some(Dialog::LegacyPrompt(dir));
             }
         }
     }

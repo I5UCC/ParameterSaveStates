@@ -1,5 +1,5 @@
 [package]
-name = "psstates-osc"
+name = "psstates-vrchat"
 description = "OSC, OSCQuery and mDNS plumbing for talking to VRChat"
 version.workspace = true
 edition.workspace = true

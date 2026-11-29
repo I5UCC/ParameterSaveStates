@@ -1,14 +1,14 @@
-use std::net::SocketAddr;
-use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::time::{Duration, Instant};
 
-use psstates_core::{ParamValue, Store};
-use psstates_osc::discovery::DiscoveryEvent;
-use psstates_osc::osc::IncomingMessage;
-
-use crate::Service;
 use psstates_core::model::FixedParam;
-use std::net::Ipv4Addr;
+use psstates_core::{ParamValue, Store};
+use psstates_vrchat::discovery::DiscoveryEvent;
+use psstates_vrchat::osc::IncomingMessage;
+use psstates_vrchat::oscquery::OscQueryClient;
+
+use crate::state::{read, write, Connection};
+use crate::{Notice, NoticeLevel, Scope, Service};
 
 fn service() -> (tokio::runtime::Runtime, Service, tempfile::TempDir) {
     let rt = tokio::runtime::Builder::new_multi_thread()
@@ -23,6 +23,70 @@ fn service() -> (tokio::runtime::Runtime, Service, tempfile::TempDir) {
     (rt, svc, dir)
 }
 
+/// Runs a fire-and-forget use case and returns the notice it reports.
+fn run(svc: &Service, use_case: impl FnOnce(&Service)) -> Notice {
+    let mut cursor = svc.notice_cursor();
+    use_case(svc);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Some(notice) = svc.notices_since(&mut cursor).pop() {
+            return notice;
+        }
+        assert!(Instant::now() < deadline, "use case reported nothing");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn managing_profiles_works_on_the_current_avatar() {
+    let (_rt, svc, _dir) = service();
+    svc.preview("VRChat-Client-T", "avtr_a", "A");
+    svc.store()
+        .update_avatar("avtr_a", |a| a.add_profile(Some("Old"), Default::default()))
+        .unwrap();
+
+    let notice = run(&svc, |s| s.rename_profile("Old".into(), "New".into()));
+    assert_eq!(
+        (notice.level, notice.text.as_str()),
+        (NoticeLevel::Success, "Renamed to 'New'")
+    );
+    assert!(svc
+        .store()
+        .avatar("avtr_a")
+        .unwrap()
+        .find_profile("New")
+        .is_some());
+
+    let notice = run(&svc, |s| s.delete_profile("Missing".into()));
+    assert_eq!(notice.level, NoticeLevel::Error);
+}
+
+#[test]
+fn parameter_settings_are_saved_for_their_scope() {
+    let (_rt, svc, _dir) = service();
+    run(&svc, |s| {
+        s.save_excluded_parameters(Scope::AllAvatars, vec!["Global".into()])
+    });
+    run(&svc, |s| {
+        s.save_auto_sync_parameters(Scope::Avatar("avtr_a".into()), vec!["Hue".into()])
+    });
+
+    assert_eq!(
+        svc.store().settings().unwrap().excluded_parameters,
+        ["Global"]
+    );
+    assert!(svc
+        .store()
+        .settings()
+        .unwrap()
+        .auto_sync_parameters
+        .is_empty());
+    assert_eq!(
+        svc.store().avatar("avtr_a").unwrap().auto_sync_parameters,
+        ["Hue"]
+    );
+}
+
 #[test]
 fn direct_store_writes_bump_the_revision() {
     let (_rt, svc, _dir) = service();
@@ -31,6 +95,37 @@ fn direct_store_writes_bump_the_revision() {
         .update_avatar("avtr_a", |a| a.add_profile(Some("A"), Default::default()))
         .unwrap();
     assert!(svc.status().revision > before);
+}
+
+#[test]
+fn repeated_avatar_change_does_not_bump_the_revision() {
+    let (_rt, svc, _dir) = service();
+    svc.inner.on_avatar_change("avtr_a".into(), false);
+    let revision = svc.status().revision;
+    svc.inner.on_avatar_change("avtr_a".into(), false);
+    assert_eq!(svc.status().revision, revision);
+}
+
+#[test]
+fn disconnect_only_drops_an_established_connection() {
+    let (_rt, svc, _dir) = service();
+    let inner = &svc.inner;
+
+    *write(&inner.connection) = Connection::Connecting;
+    inner.disconnect("test");
+    assert!(matches!(*read(&inner.connection), Connection::Connecting));
+
+    *write(&inner.connection) = Connection::Connected {
+        instance: "VRChat-Client-T".into(),
+        client: OscQueryClient::new((Ipv4Addr::LOCALHOST, 1).into()),
+    };
+    inner.update_status(|st| {
+        st.vrchat_instance = Some("VRChat-Client-T".into());
+        true
+    });
+    inner.disconnect("test");
+    assert!(matches!(*read(&inner.connection), Connection::Idle));
+    assert!(!svc.status().connected());
 }
 
 #[test]
@@ -86,8 +181,8 @@ fn avatar_change_applies_auto_sync_and_fixed() {
 /// The service must keep trying instead of giving up after the first failure.
 #[test]
 fn connects_when_vrchat_oscquery_comes_up_late() {
-    use psstates_osc::oscquery::{OscQueryNode, ACCESS_READ_WRITE};
-    use psstates_osc::server::{host_info, serve_oscquery};
+    use psstates_vrchat::oscquery::{OscQueryNode, ACCESS_READ_WRITE};
+    use psstates_vrchat::server::{host_info, serve_oscquery};
 
     let (rt, svc, _dir) = service();
 
@@ -107,14 +202,14 @@ fn connects_when_vrchat_oscquery_comes_up_late() {
     // Wait until the first attempt has completely failed (Windows retransmits a
     // refused SYN for a while), so only the retry path can make this test pass.
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while svc.inner.connecting.load(Ordering::SeqCst) {
+    while matches!(*read(&svc.inner.connection), Connection::Connecting) {
         assert!(
             std::time::Instant::now() < deadline,
             "first attempt never finished"
         );
         std::thread::sleep(Duration::from_millis(50));
     }
-    assert!(!svc.status().connected, "nothing is listening yet");
+    assert!(!svc.status().connected(), "nothing is listening yet");
 
     // VRChat's OSCQuery server finally starts, with an avatar already loaded.
     let mut tree = OscQueryNode::container("/");
@@ -136,7 +231,7 @@ fn connects_when_vrchat_oscquery_comes_up_late() {
     let deadline = std::time::Instant::now() + Duration::from_secs(12);
     loop {
         let st = svc.status();
-        if st.connected
+        if st.connected()
             && st
                 .current_avatar
                 .as_ref()

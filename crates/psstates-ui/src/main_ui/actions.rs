@@ -1,42 +1,8 @@
-use psstates_core::backup::{default_backup_file_name, export_backup, import_backup};
-use psstates_core::legacy::{delete_legacy_dir, looks_like_legacy_dir, migrate_legacy_dir};
-use psstates_core::rules::normalize_fixed_parameters;
-use psstates_core::{CoreError, Store};
-use psstates_service::NoticeLevel;
+use psstates_core::backup::default_backup_file_name;
 
 use super::*;
 
 impl MainUi {
-    pub(super) fn report<T>(&self, result: Result<T, CoreError>, ok: impl FnOnce(T) -> String) {
-        match result {
-            Ok(v) => self.service.notice(NoticeLevel::Success, ok(v)),
-            Err(e) => self.service.notice(NoticeLevel::Error, e.to_string()),
-        }
-    }
-
-    fn report_error<T>(&self, result: Result<T, CoreError>) {
-        if let Err(e) = result {
-            self.service.notice(NoticeLevel::Error, e.to_string());
-        }
-    }
-
-    pub(super) fn current_avatar(&self) -> Option<String> {
-        self.status.current_avatar.as_ref().map(|a| a.id.clone())
-    }
-
-    pub(super) fn with_current<T>(
-        &self,
-        f: impl FnOnce(&Store, &str) -> Result<T, CoreError>,
-        ok: impl FnOnce(T) -> String,
-    ) {
-        match self.current_avatar() {
-            Some(id) => self.report(f(self.store(), &id), ok),
-            None => self
-                .service
-                .notice(NoticeLevel::Error, "No current avatar detected"),
-        }
-    }
-
     pub(super) fn handle(&mut self, action: Action) {
         if !matches!(action, Action::Open(_)) {
             self.dialog = None;
@@ -54,145 +20,65 @@ impl MainUi {
             }
             Action::Apply(name) => self.service.apply_profile(name),
             Action::Override(name) => self.service.override_profile(name),
-            Action::Delete(name) => self.with_current(
-                |s, id| s.update_avatar(id, |a| a.delete_profile(&name)),
-                |p| format!("Deleted profile '{}'", p.name),
-            ),
-            Action::Rename(name, new_name) => self.with_current(
-                |s, id| s.update_avatar(id, |a| a.rename_profile(&name, &new_name)),
-                |n| format!("Renamed to '{n}'"),
-            ),
-            Action::Move(name, dir) => {
-                if let Some(id) = self.current_avatar() {
-                    let r = self
-                        .store()
-                        .update_avatar(&id, |a| a.move_profile(&name, dir));
-                    self.report_error(r);
-                }
-            }
+            Action::Delete(name) => self.service.delete_profile(name),
+            Action::Rename(name, new_name) => self.service.rename_profile(name, new_name),
+            Action::Move(name, direction) => self.service.move_profile(name, direction),
             Action::CopyPrevious => self.service.copy_from_previous(),
             Action::CopyFromAvatar(id) => self.service.copy_from_avatar(id),
-            Action::DeleteAvatar(id) => {
-                let r = self.store().delete_avatar(&id);
-                self.report(r, |_| "Deleted avatar data".to_string());
-            }
+            Action::DeleteAvatar(id) => self.service.delete_avatar_data(id),
             Action::Export => {
-                let path = {
-                    let _rt = self.service.runtime().enter();
-                    rfd::FileDialog::new()
-                        .set_title("Export backup")
-                        .set_file_name(default_backup_file_name())
+                let path = self.file_dialog("Export backup", |d| {
+                    d.set_file_name(default_backup_file_name())
                         .add_filter("Zip archive", &["zip"])
                         .save_file()
-                };
+                });
                 if let Some(path) = path {
-                    let r = export_backup(self.store(), &path);
-                    self.report(r, |n| format!("Exported {n} file(s) to {}", path.display()));
+                    self.service.export_backup(path);
                 }
             }
             Action::PickImport => {
-                let path = {
-                    let _rt = self.service.runtime().enter();
-                    rfd::FileDialog::new()
-                        .set_title("Import backup")
-                        .add_filter("Zip archive", &["zip"])
-                        .pick_file()
-                };
+                let path = self.file_dialog("Import backup", |d| {
+                    d.add_filter("Zip archive", &["zip"]).pick_file()
+                });
                 if let Some(path) = path {
                     self.dialog = Some(Dialog::Import(path));
                 }
             }
             Action::Import(path) => {
-                let r = import_backup(self.store(), &path);
                 self.reset_editors();
-                self.report(r, |rep| rep.summary());
+                self.service.import_backup(path);
             }
             Action::PickLegacyDir => {
-                let path = {
-                    let _rt = self.service.runtime().enter();
-                    rfd::FileDialog::new()
-                        .set_title("Select the old 'Profiles' folder")
-                        .pick_folder()
-                };
+                let path =
+                    self.file_dialog("Select the old 'Profiles' folder", |d| d.pick_folder());
                 if let Some(path) = path {
-                    if looks_like_legacy_dir(&path) {
-                        self.handle(Action::MigrateLegacy(path));
-                    } else {
-                        self.service.notice(
-                            NoticeLevel::Error,
-                            "The selected folder does not look like an old 'Profiles' folder",
-                        );
-                    }
+                    self.handle(Action::MigrateLegacy(path));
                 }
             }
             Action::MigrateLegacy(path) => {
-                let r = migrate_legacy_dir(self.store(), &path);
-                let _ = self.store().update_settings(|s| {
-                    s.legacy_import_prompted = true;
-                    Ok(())
-                });
                 self.reset_editors();
-                self.report(r, |rep| rep.summary());
+                self.service.import_legacy_data(path);
             }
-            Action::DeleteLegacy(path) => {
-                let r = delete_legacy_dir(&path);
-                if r.is_ok() && self.legacy_dir.as_ref() == Some(&path) {
-                    self.legacy_dir = None;
-                }
-                self.report(r, |_| "Deleted old folder".to_string());
-            }
-            Action::SkipLegacy => {
-                let r = self.store().update_settings(|s| {
-                    s.legacy_import_prompted = true;
-                    Ok(())
-                });
-                self.report_error(r);
-            }
-            Action::SetTheme(theme) => {
-                let r = self.store().update_settings(|s| {
-                    s.theme = theme;
-                    Ok(())
-                });
-                self.report_error(r);
-            }
+            Action::DeleteLegacy(path) => self.service.delete_legacy_folder(path),
+            Action::SkipLegacy => self.service.skip_legacy_import(),
+            Action::SetTheme(theme) => self.service.set_theme(theme),
             Action::Reconnect => self.service.reconnect(),
-            Action::SaveList {
-                kind,
-                avatar,
-                items,
-            } => {
-                let r = match &avatar {
-                    None => self.store().update_settings(|s| {
-                        match kind {
-                            ListKind::Excluded => s.excluded_parameters = items,
-                            ListKind::AutoSync => s.auto_sync_parameters = items,
-                        }
-                        Ok(())
-                    }),
-                    Some(id) => self.store().update_avatar(id, |a| {
-                        match kind {
-                            ListKind::Excluded => a.excluded_parameters = items,
-                            ListKind::AutoSync => a.auto_sync_parameters = items,
-                        }
-                        Ok(())
-                    }),
-                };
-                self.report(r, |_| "Saved".to_string());
-            }
-            Action::SaveFixed { avatar, items } => {
-                let r = normalize_fixed_parameters(items).and_then(|items| match &avatar {
-                    None => self.store().update_settings(|s| {
-                        s.fixed_parameters = items;
-                        Ok(())
-                    }),
-                    Some(id) => self.store().update_avatar(id, |a| {
-                        a.fixed_parameters = items;
-                        Ok(())
-                    }),
-                });
-                self.report(r, |_| "Saved fixed parameters".to_string());
-            }
+            Action::SaveList { kind, scope, items } => match kind {
+                ListKind::Excluded => self.service.save_excluded_parameters(scope, items),
+                ListKind::AutoSync => self.service.save_auto_sync_parameters(scope, items),
+            },
+            Action::SaveFixed { scope, items } => self.service.save_fixed_parameters(scope, items),
         }
+    }
+
+    /// rfd needs a tokio runtime context for its portal backend on Linux.
+    fn file_dialog<T>(
+        &self,
+        title: &str,
+        show: impl FnOnce(rfd::FileDialog) -> Option<T>,
+    ) -> Option<T> {
+        let _rt = self.service.runtime().enter();
+        show(rfd::FileDialog::new().set_title(title))
     }
 
     pub(super) fn reset_editors(&mut self) {
