@@ -165,7 +165,7 @@ impl Inner {
         self.spawn_connect();
     }
 
-    async fn health_check(&self, failures: &mut u32) {
+    pub(crate) async fn health_check(&self, failures: &mut u32) {
         let Some(client) = self.client() else {
             *failures = 0;
             return;
