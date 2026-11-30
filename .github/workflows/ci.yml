@@ -1,10 +1,10 @@
-name: Rust
+name: CI
 
 on:
   push:
-    paths: ["crates/**", "xtask/**", "packaging/**", "assets/**", "Cargo.toml", "Cargo.lock", ".github/workflows/rust.yml"]
+    paths: ["crates/**", "xtask/**", "packaging/**", "assets/**", "Cargo.toml", "Cargo.lock", ".github/workflows/ci.yml"]
   pull_request:
-    paths: ["crates/**", "xtask/**", "packaging/**", "assets/**", "Cargo.toml", "Cargo.lock", ".github/workflows/rust.yml"]
+    paths: ["crates/**", "xtask/**", "packaging/**", "assets/**", "Cargo.toml", "Cargo.lock", ".github/workflows/ci.yml"]
 
 env:
   CARGO_TERM_COLOR: always

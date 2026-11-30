@@ -42,9 +42,10 @@ This creates `dist/<platform>/` and `dist/ParameterSaveStates-windows.zip` or
 `dist/ParameterSaveStates-linux-x86_64.tar.gz`. Each contains the binary, `app.vrmanifest`,
 the icon and the OpenVR library. The Linux archive also contains `install.sh` and a `.desktop` file.
 
-The release workflow (`.github/workflows/rust-release.yml`, triggered by `rust-v*` tags) builds both
+The release workflow (`.github/workflows/release.yml`, triggered by any pushed tag) builds both
 platforms with OpenVR SDK v2.0.10. On Windows it also builds an Inno Setup installer
-(`packaging/windows/installer.iss`).
+(`packaging/windows/installer.iss`). A tag like `2026.6.2` is published as a full
+release, one with letters like `2026.6.2-preview1` as a pre-release.
 
 ### Live SteamVR tests
 
