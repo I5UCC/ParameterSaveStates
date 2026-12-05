@@ -376,7 +376,11 @@ mod tests {
         for (dx, dy) in [(4.0, -3.0), (-9.0, 7.0), (12.0, 10.0), (-15.0, -5.0)] {
             fe.pointer_moved(origin + egui::vec2(dx, dy));
         }
-        fe.pointer_button(origin + egui::vec2(11.0, 8.0), PointerButton::Primary, false);
+        fe.pointer_button(
+            origin + egui::vec2(11.0, 8.0),
+            PointerButton::Primary,
+            false,
+        );
         let positions = pointer_positions(&fe.events);
         assert!(!positions.is_empty());
         assert!(
