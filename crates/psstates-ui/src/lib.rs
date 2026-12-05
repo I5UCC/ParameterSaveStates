@@ -68,6 +68,10 @@ pub(crate) fn apply_style(ctx: &egui::Context, overlay: bool) {
             style.interaction.tooltip_delay = 1.0e6;
         }
     });
+    if overlay {
+        // A trigger pull can be slow; don't turn a long press into a drag.
+        ctx.options_mut(|o| o.input_options.max_click_duration = f64::INFINITY);
+    }
 }
 
 pub fn apply_theme(ctx: &egui::Context, theme: psstates_core::Theme) {

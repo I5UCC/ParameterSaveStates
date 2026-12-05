@@ -8,6 +8,18 @@ use super::{HEIGHT, PIXELS_PER_POINT, WIDTH};
 use crate::ffi::{self, OverlayHandle, Session};
 use crate::raster::SoftwareRenderer;
 
+/// How far (in points) the laser may wander while the trigger is held before
+/// the press turns into a drag. egui's own limit (6 points) is meant for a
+/// mouse; a laser pointer shakes more than that when the trigger is pulled.
+const CLICK_DEAD_ZONE: f32 = 20.0;
+
+/// A held trigger.
+struct Press {
+    origin: Pos2,
+    /// Left the dead zone: forward the pointer as it really moves.
+    dragging: bool,
+}
+
 /// The UI as SteamVR sees it: overlay events in, rendered pixels out.
 pub(super) struct Frontend {
     ui: MainUi,
@@ -16,6 +28,7 @@ pub(super) struct Frontend {
     start: Instant,
     events: Vec<Event>,
     pointer: Pos2,
+    press: Option<Press>,
     next_repaint: Option<Instant>,
     pub(super) keyboard_open: bool,
     pub(super) keyboard_target: Option<egui::Id>,
@@ -37,6 +50,7 @@ impl Frontend {
             start: Instant::now(),
             events: Vec::new(),
             pointer: Pos2::ZERO,
+            press: None,
             next_repaint: None,
             keyboard_open: false,
             keyboard_target: None,
@@ -82,25 +96,18 @@ impl Frontend {
         match ev.event_type {
             ffi::EVENT_MOUSE_MOVE => {
                 let (x, y, _) = ev.mouse();
-                self.pointer = Self::to_points(x, y);
-                self.events.push(Event::PointerMoved(self.pointer));
+                self.pointer_moved(Self::to_points(x, y));
             }
             ffi::EVENT_MOUSE_BUTTON_DOWN | ffi::EVENT_MOUSE_BUTTON_UP => {
                 let (x, y, button) = ev.mouse();
-                self.pointer = Self::to_points(x, y);
                 let button = match button {
                     ffi::MOUSE_RIGHT => PointerButton::Secondary,
                     ffi::MOUSE_MIDDLE => PointerButton::Middle,
                     ffi::MOUSE_LEFT => PointerButton::Primary,
                     _ => PointerButton::Primary,
                 };
-                self.events.push(Event::PointerMoved(self.pointer));
-                self.events.push(Event::PointerButton {
-                    pos: self.pointer,
-                    button,
-                    pressed: ev.event_type == ffi::EVENT_MOUSE_BUTTON_DOWN,
-                    modifiers: Modifiers::default(),
-                });
+                let pressed = ev.event_type == ffi::EVENT_MOUSE_BUTTON_DOWN;
+                self.pointer_button(Self::to_points(x, y), button, pressed);
             }
             ffi::EVENT_SCROLL_SMOOTH => {
                 let (dx, dy) = ev.scroll();
@@ -110,7 +117,10 @@ impl Frontend {
                     modifiers: Modifiers::default(),
                 });
             }
-            ffi::EVENT_FOCUS_LEAVE => self.events.push(Event::PointerGone),
+            ffi::EVENT_FOCUS_LEAVE => {
+                self.press = None;
+                self.events.push(Event::PointerGone);
+            }
             ffi::EVENT_OVERLAY_SHOWN => self.request_repaint(),
             ffi::EVENT_KEYBOARD_DONE => self.on_keyboard_done(session),
             ffi::EVENT_KEYBOARD_CLOSED => self.on_keyboard_closed(),
@@ -118,9 +128,50 @@ impl Frontend {
         }
     }
 
+    /// A laser pointer shakes while the trigger is pulled. Until the pointer
+    /// leaves [`CLICK_DEAD_ZONE`] around the press, it stays pinned to the
+    /// press position, so egui sees a clean click instead of a short drag
+    /// (which cancels the click and scrolls the list under the button).
+    fn pointer_moved(&mut self, pos: Pos2) {
+        if let Some(press) = &mut self.press {
+            if !press.dragging {
+                if pos.distance(press.origin) <= CLICK_DEAD_ZONE {
+                    return;
+                }
+                press.dragging = true;
+            }
+        }
+        self.pointer = pos;
+        self.events.push(Event::PointerMoved(pos));
+    }
+
+    fn pointer_button(&mut self, pos: Pos2, button: PointerButton, pressed: bool) {
+        let pos = if pressed {
+            self.press = Some(Press {
+                origin: pos,
+                dragging: false,
+            });
+            pos
+        } else {
+            match self.press.take() {
+                Some(press) if !press.dragging => press.origin,
+                _ => pos,
+            }
+        };
+        self.pointer = pos;
+        self.events.push(Event::PointerMoved(pos));
+        self.events.push(Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: Modifiers::default(),
+        });
+    }
+
     pub(super) fn hidden(&mut self, session: &Session<'_>) {
         self.hide_keyboard(session);
         self.release_focus();
+        self.press = None;
         self.events.push(Event::PointerGone);
     }
 
@@ -302,6 +353,58 @@ mod tests {
             y += 60.0;
         }
         assert!(checked >= 15);
+    }
+
+    fn pointer_positions(events: &[Event]) -> Vec<Pos2> {
+        events
+            .iter()
+            .filter_map(|e| match e {
+                Event::PointerMoved(p) => Some(*p),
+                Event::PointerButton { pos, .. } => Some(*pos),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Laser shake while the trigger is held must not turn a click into a drag.
+    #[test]
+    fn trigger_shake_stays_a_click() {
+        let mut f = Fixture::new();
+        let origin = Pos2::new(300.0, 200.0);
+        let fe = &mut f.frontend;
+        fe.pointer_button(origin, PointerButton::Primary, true);
+        for (dx, dy) in [(4.0, -3.0), (-9.0, 7.0), (12.0, 10.0), (-15.0, -5.0)] {
+            fe.pointer_moved(origin + egui::vec2(dx, dy));
+        }
+        fe.pointer_button(origin + egui::vec2(11.0, 8.0), PointerButton::Primary, false);
+        let positions = pointer_positions(&fe.events);
+        assert!(!positions.is_empty());
+        assert!(
+            positions.iter().all(|p| *p == origin),
+            "pointer left the press position: {positions:?}"
+        );
+    }
+
+    /// Moving past the dead zone is a real drag (scrollbars, drag-to-scroll).
+    #[test]
+    fn large_moves_while_held_are_drags() {
+        let mut f = Fixture::new();
+        let origin = Pos2::new(300.0, 200.0);
+        let far = origin + egui::vec2(0.0, CLICK_DEAD_ZONE + 5.0);
+        let fe = &mut f.frontend;
+        fe.pointer_button(origin, PointerButton::Primary, true);
+        fe.pointer_moved(far);
+        // Once dragging, even small moves are forwarded.
+        fe.pointer_moved(far + egui::vec2(1.0, 0.0));
+        fe.pointer_button(far + egui::vec2(2.0, 0.0), PointerButton::Primary, false);
+        let positions = pointer_positions(&fe.events);
+        assert_eq!(positions.last(), Some(&(far + egui::vec2(2.0, 0.0))));
+        assert!(positions.contains(&(far + egui::vec2(1.0, 0.0))));
+
+        // Without the trigger held, every move is forwarded.
+        fe.events.clear();
+        fe.pointer_moved(far + egui::vec2(3.0, 0.0));
+        assert_eq!(pointer_positions(&fe.events), [far + egui::vec2(3.0, 0.0)]);
     }
 
     /// A pointer that jitters without crossing anything must not cause uploads.
